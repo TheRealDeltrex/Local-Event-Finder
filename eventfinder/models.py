@@ -21,6 +21,7 @@ class Event:
     description: str = ""
     start: str = ""            # ISO 8601 string as published
     end: str = ""
+    postponed: bool = False
     image: str = ""
     address: str = ""
     locality: str = ""

@@ -175,3 +175,12 @@ a.event-dist:hover { text-decoration: underline; }
 
 footer.credit { text-align: center; color: var(--muted); font-size: .82rem; margin-top: 2rem; }
 footer.credit a { color: var(--accent); }
+
+.result-tabs { display: flex; margin-top: 1rem; border-bottom: 1px solid var(--border); }
+.result-tabs button {
+  flex: 1; background: transparent; color: var(--muted); font: inherit;
+  padding: .8rem .25rem; cursor: pointer; border: 0; border-bottom: 3px solid transparent;
+}
+.result-tabs [aria-selected="true"] { color: var(--accent); border-color: currentColor; font-weight: 600; }
+#expand-range { margin-top: .75rem; }
+#expand-range[hidden], #date-controls[hidden] { display: none; }

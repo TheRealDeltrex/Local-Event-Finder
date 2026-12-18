@@ -38,7 +38,7 @@ class Geo(private val client: OkHttpClient) {
 
     private val throttle = Mutex()
     private var lastCall = 0L
-    private val cache = HashMap<String, Place?>()
+    private val cache = HashMap<String, Place>()
 
     private suspend fun request(path: String): String? = withContext(Dispatchers.IO) {
         throttle.withLock {
@@ -91,7 +91,7 @@ class Geo(private val client: OkHttpClient) {
                 }.getOrNull()
             }
         }
-        cache[key] = result
+        if (result != null) cache[key] = result
         return result
     }
 

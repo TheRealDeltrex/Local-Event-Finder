@@ -12,7 +12,7 @@ import os
 import webbrowser
 from threading import Timer
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, send_from_directory
 
 from eventfinder import __version__, geo, scraper
 from eventfinder.store import Store
@@ -39,6 +39,11 @@ def index():
         settings=settings,
         version=__version__,
     )
+
+
+@app.get("/search-ui.js")
+def search_ui():
+    return send_from_directory("docs", "search-ui.js")
 
 
 @app.get("/api/version")

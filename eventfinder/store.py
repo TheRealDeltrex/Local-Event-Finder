@@ -59,7 +59,7 @@ class Store:
 
     # --- geocode cache ---------------------------------------------------
     def load_geocode_cache(self) -> dict:
-        return self._read(self.geocode_path, {})
+        return {k: v for k, v in self._read(self.geocode_path, {}).items() if v}
 
     def save_geocode_cache(self, cache: dict) -> None:
         with _lock:

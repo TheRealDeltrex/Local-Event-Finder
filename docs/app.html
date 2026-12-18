@@ -45,7 +45,12 @@
         <input id="range" type="range" min="1" max="40" value="40" step="1" />
       </div>
 
-      <div class="range-row">
+      <button type="button" class="btn" id="expand-range" hidden></button>
+      <div class="result-tabs" role="tablist" aria-label="Results">
+        <button type="button" role="tab" id="events-tab" aria-controls="results" aria-selected="true">Scheduled events</button>
+        <button type="button" role="tab" id="places-tab" aria-controls="results" aria-selected="false" tabindex="-1">Permanent places</button>
+      </div>
+      <div class="range-row" id="date-controls">
         <label>When: <strong id="date-label">next 2 weeks</strong></label>
         <div class="dual" id="date-dual">
           <div class="dual-track"></div>
@@ -68,14 +73,12 @@
       <div class="filter-row">
         <span class="filter-label">Show:</span>
         <label class="chip-toggle" title="Only things actually aimed at children"><input type="checkbox" id="only-kids" /><span>Only kid friendly</span></label>
-        <label class="chip-toggle" title="Scheduled events with a date"><input type="checkbox" id="show-events" checked /><span>Events</span></label>
-        <label class="chip-toggle" title="Permanent places like museums, parks and pools"><input type="checkbox" id="show-permanent" checked /><span>Permanent places</span></label>
       </div>
 
       <p id="status" class="status" role="status"></p>
     </section>
 
-    <section id="results" class="results" aria-live="polite"></section>
+    <section id="results" role="tabpanel" aria-labelledby="events-tab" tabindex="0" class="results" aria-live="polite"></section>
 
     <details class="panel log-panel">
       <summary>Search details &amp; sources</summary>
@@ -90,6 +93,7 @@
   </div>
 
   <script src="version.js"></script>
+  <script src="search-ui.js"></script>
   <script src="webapp.js"></script>
 </body>
 </html>

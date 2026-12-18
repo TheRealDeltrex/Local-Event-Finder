@@ -9,6 +9,13 @@ numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.1]
+
+- Split results into Scheduled events and Permanent places tabs.
+- Skip cancellations, flag postponed listings and filter by the full date range.
+- Retry failed venue lookups and ignore old cached failures.
+- Offer a new search at the same location when the radius increases.
+
 ## [1.2.0] - 2026-11-09
 
 ### Changed

@@ -11,6 +11,7 @@ data class Event(
     val description: String = "",
     val start: String = "",
     val end: String = "",
+    val postponed: Boolean = false,
     val image: String = "",
     val address: String = "",
     val locality: String = "",
