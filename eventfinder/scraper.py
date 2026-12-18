@@ -115,6 +115,9 @@ def extract_events(html: str, source_name: str) -> list[Event]:
         for node in _iter_ld_nodes(data):
             if not _is_event(node):
                 continue
+            status = _text(node.get("eventStatus")).rstrip("/").split("/")[-1]
+            if status == "EventCancelled":
+                continue
             title = _text(node.get("name"))
             url = _text(node.get("url"))
             start = _text(node.get("startDate"))
@@ -136,6 +139,7 @@ def extract_events(html: str, source_name: str) -> list[Event]:
                     source=source_name,
                     description=description,
                     start=start,
+                    postponed=status == "EventPostponed",
                     end=_text(node.get("endDate")),
                     image=_text(node.get("image")),
                     address=address,
@@ -304,16 +308,22 @@ def _parse_start(start: str) -> Optional[datetime]:
             dt = datetime.fromisoformat(s[:10])
         except ValueError:
             return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt
+    return dt.astimezone()
 
 
-def _within_window(dt: Optional[datetime], now: datetime, days: int) -> Optional[bool]:
-    """True if within the window, False if outside, None if undated."""
-    if dt is None:
-        return None
-    return (now - timedelta(days=1)) <= dt <= (now + timedelta(days=days))
+def _within_window(ev: Event, now: datetime, days: int) -> bool:
+    """Compare local calendar days, respecting explicit end times."""
+    start = _parse_start(ev.start)
+    end = _parse_start(ev.end)
+    today = now.astimezone().date()
+    if start and start.date() > today + timedelta(days=days):
+        return False
+    if end:
+        if len(ev.end) == 10:
+            return end.date() >= today
+        return end > now
+    # Without an end time, keep the listing through its local start day.
+    return not start or start.date() >= today
 
 
 def run_search(
@@ -359,10 +369,7 @@ def run_search(
     results: list[Event] = []
     dropped_old = 0
     for ev in collected.values():
-        # Only keep events happening within the next week (undated listings,
-        # which are often recurring, are kept and shown without a date).
-        in_window = _within_window(_parse_start(ev.start), now, window_days)
-        if in_window is False:
+        if not _within_window(ev, now, window_days):
             dropped_old += 1
             continue
         # Geocode the venue if the feed didn't already carry coordinates.

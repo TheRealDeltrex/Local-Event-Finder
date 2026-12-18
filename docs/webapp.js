@@ -200,13 +200,16 @@ async function resolveCoords(lat, lon) {
 }
 async function geocode(query) {
   const key = query.toLowerCase();
-  if (key in store.geo) return store.geo[key];
+  if (store.geo[key]) return store.geo[key];
   let result = null;
   try {
     const d = await nominatim(`search?q=${encodeURIComponent(query)}&format=json&limit=1`);
     if (d.length) result = { lat: parseFloat(d[0].lat), lon: parseFloat(d[0].lon) };
   } catch (e) { result = null; }
-  store.geo[key] = result; store.saveGeo();
+  if (result && Number.isFinite(result.lat) && Number.isFinite(result.lon)) {
+    store.geo[key] = result;
+    store.saveGeo();
+  } else return null;
   return result;
 }
 
@@ -265,13 +268,15 @@ function extractEvents(html, sourceName) {
     const nodes = []; collectNodes(data, nodes);
     for (const node of nodes) {
       if (!isEvent(node)) continue;
+      const status = txt(node.eventStatus).replace(/\/$/, "").split("/").pop();
+      if (status === "EventCancelled") continue;
       const title = txt(node.name); if (!title) continue;
       const url = txt(node.url), start = txt(node.startDate), id = eid(url, title, start);
       if (seen.has(id)) continue; seen.add(id);
       const lf = locFields(node), description = txt(node.description);
       const ldTypes = [].concat(node["@type"] || []).map(String);
       out.push({ id, title, url, source: sourceName, description, start,
-        end: txt(node.endDate), image: txt(node.image), address: lf.address, locality: lf.locality,
+        postponed: status === "EventPostponed", end: txt(node.endDate), image: txt(node.image), address: lf.address, locality: lf.locality,
         lat: lf.lat, lon: lf.lon, type: eventType(title, description, ldTypes, sourceName),
         autoTags: autoTags(title, description, ldTypes), tags: [] });
     }
@@ -464,13 +469,6 @@ async function fetchPlaces(lat, lon, rangeKm) {
 }
 const WINDOW_DAYS = 365;           // events are kept for a year…
 let viewWindow = 14;               // …but the slider views two weeks by default
-function withinWindow(startISO) {
-  if (!startISO) return null;
-  const t = Date.parse(startISO); if (isNaN(t)) return null;
-  const now = Date.now();
-  return t >= now - 864e5 && t <= now + WINDOW_DAYS * 864e5;
-}
-
 // Sample events, positioned around the resolved location, used only when both
 // live scraping AND OpenStreetMap are unreachable (see runSearch()).
 const SAMPLE = [
@@ -522,7 +520,7 @@ async function runSearch(place, rangeKm, log) {
   }
   let dropped = 0;
   for (const ev of found) {
-    if (withinWindow(ev.start) === false) { dropped++; continue; }
+    if (!matchesDates(ev, 0, WINDOW_DAYS)) { dropped++; continue; }
     if (!collected.has(ev.id)) collected.set(ev.id, ev);
   }
   if (dropped) log.push(`skipped ${dropped} event(s) outside the next ${WINDOW_DAYS} days`);
@@ -561,7 +559,7 @@ async function runSearch(place, rangeKm, log) {
   // upcoming dated events first, then undated events, then permanent (nearest)
   const rank = (e) => {
     if (e.permanent) return [2, e.distance_km || 0];
-    const t = Date.parse(e.start);
+    const t = localDate(e.start).getTime();
     return isNaN(t) ? [1, e.distance_km || 0] : [0, t];
   };
   results.sort((a, b) => { const ka = rank(a), kb = rank(b); return ka[0] - kb[0] || ka[1] - kb[1]; });
@@ -572,25 +570,13 @@ async function runSearch(place, rangeKm, log) {
 // ---- UI -------------------------------------------------------------------
 const el = (s) => document.querySelector(s);
 let allEvents = [];
+const tabs = setupResults(render, place => search(() => place));
 
 function setStatus(msg, isError = false, busy = false) {
   const s = el("#status"); s.classList.toggle("error", isError);
   s.innerHTML = (busy ? '<span class="spinner"></span>' : "") + msg;
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-function fmtWhen(iso) {
-  if (!iso) return "Date TBC";
-  const d = new Date(iso); if (isNaN(d)) return iso;
-  return d.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-}
-function fmtWhenRange(start, end) {
-  const base = fmtWhen(start);
-  if (!end) return base;
-  const s = new Date(start), e = new Date(end);
-  if (isNaN(s) || isNaN(e) || e <= s) return base;
-  if (s.toDateString() !== e.toDateString()) return base;
-  return `${base} – ${e.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
-}
 function prettyHours(s) { return String(s).replace(/\s*;\s*/g, " · ").trim(); }
 function mapsUrl(ev) {
   if (ev.lat != null && ev.lon != null)
@@ -600,7 +586,7 @@ function mapsUrl(ev) {
 function activeFilters() {
   const types = new Set();
   document.querySelectorAll(".type-filter:checked").forEach((c) => types.add(c.value));
-  return { types, onlyKids: el("#only-kids").checked, events: el("#show-events").checked, permanent: el("#show-permanent").checked };
+  return { types, onlyKids: el("#only-kids").checked };
 }
 // Type filter chips, built from TYPES; switched-off types are remembered.
 const TYPE_FILTER_KEY = "lef_hidden_types";
@@ -626,12 +612,6 @@ function setAllTypes(on) {
 }
 
 // ---- date range (dual slider, day offsets within the 2-week window) ----
-function dayOffset(iso) {
-  if (!iso) return null;
-  const t = Date.parse(iso); if (isNaN(t)) return null;
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  return Math.floor((t - start.getTime()) / 864e5);
-}
 function labelForDay(off) {
   if (off <= 0) return "today";
   if (off === 1) return "tomorrow";
@@ -661,11 +641,8 @@ function setViewWindow(days) {
   render();
 }
 function inDateRange(ev) {
-  if (ev.permanent) return true;
-  const off = dayOffset(ev.start);
-  if (off === null) return true;
   const [lo, hi] = dayBounds();
-  return Math.max(off, 0) >= lo && Math.max(off, 0) <= hi;
+  return matchesDates(ev, lo, hi);
 }
 
 function render() {
@@ -674,7 +651,7 @@ function render() {
   const shown = allEvents.filter((ev) => {
     if (ev.distance_km != null && ev.distance_km > maxR) return false;
     if (!inDateRange(ev)) return false;
-    if (ev.permanent ? !filters.permanent : !filters.events) return false;
+    if (!tabs.accepts(ev)) return false;
     if (!filters.types.has(ev.type || "unknown")) return false;
     if (filters.onlyKids && !ev.tags.includes("kids")) return false;
     return true;
@@ -687,7 +664,7 @@ function render() {
     card.style.setProperty("--type-color", type.color);
     const whenText = ev.permanent
       ? `${ev.category || "Place"} · ${ev.hours ? prettyHours(ev.hours) : "permanent"}`
-      : fmtWhenRange(ev.start, ev.end);
+      : formatSchedule(ev);
     const descText = ev.permanent ? "" : (ev.description || "");
     card.innerHTML = `<div class="event-main">
       <h3 class="event-title"><a target="_blank" rel="noopener" href="${esc(ev.url || "#")}">${esc(ev.title)}</a></h3>
@@ -721,12 +698,14 @@ function toggleTag(ev, tag, btn) {
 
 async function search(resolver) {
   setStatus("Searching for events…", false, true);
+  el("#expand-range").disabled = true;
   el("#btn-search").disabled = true; el("#btn-geo").disabled = true;
   try {
     const place = await resolver();
     if (!place) { setStatus("Could not resolve that location. Try a nearby town.", true); return; }
     const range = Number(el("#range").value), log = [];
     allEvents = await runSearch(place, range, log);
+    tabs.searched(range, place, allEvents);
     el("#log").innerHTML = log.map((l) => `<li>${esc(l)}</li>`).join("");
     const near = place.label.split(",").slice(0, 2).join(",");
     const within = allEvents.filter((e) => e.distance_km <= range).length;
@@ -741,6 +720,7 @@ async function search(resolver) {
   } catch (e) {
     setStatus("Something went wrong (network or CORS proxy). Try again, or run the local Flask version.", true);
   } finally {
+    el("#expand-range").disabled = false;
     el("#btn-search").disabled = false; el("#btn-geo").disabled = false;
   }
 }
@@ -763,7 +743,7 @@ el("#range").addEventListener("input", () => { el("#range-val").textContent = el
 buildTypeFilters();
 el("#types-all").onclick = () => setAllTypes(true);
 el("#types-none").onclick = () => setAllTypes(false);
-["#only-kids", "#show-events", "#show-permanent"].forEach((id) => el(id).addEventListener("change", render));
+["#only-kids"].forEach((id) => el(id).addEventListener("change", render));
 
 function onDaySlide(e) {
   const mn = el("#day-min"), mx = el("#day-max");

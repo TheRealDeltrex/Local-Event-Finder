@@ -40,7 +40,7 @@ import com.therealdeltrex.localeventfinder.data.Event
 import com.therealdeltrex.localeventfinder.data.Tagging
 import com.therealdeltrex.localeventfinder.ui.theme.KidsYellow
 import com.therealdeltrex.localeventfinder.ui.theme.LocalEventFinderTheme
-import java.time.OffsetDateTime
+import com.therealdeltrex.localeventfinder.data.parseDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -147,24 +147,38 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
             steps = 38,
         )
 
-        // ---- date window (drag both ends) ----
-        Text("When: ${dateRangeLabel(state.dayMin, state.dayMax, state.viewWindowDays)}",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium)
-        RangeSlider(
-            value = state.dayMin.toFloat()..state.dayMax.toFloat(),
-            onValueChange = { r -> vm.setDayRange(r.start.toInt(), r.endInclusive.toInt()) },
-            valueRange = 0f..state.viewWindowDays.toFloat(),
-            steps = 0,  // continuous; day precision comes from toInt()
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(
-                checked = state.viewWindowDays >= 365,
-                onCheckedChange = { vm.setExtended(it) },
+        if (state.needsExpansion) {
+            OutlinedButton(onClick = vm::expandSearch, enabled = !state.loading) {
+                Text("Results cover ${state.searchedKm} km · Search ${state.rangeKm} km")
+            }
+        }
+        val places = state.events.count { it.permanent }
+        TabRow(selectedTabIndex = if (state.showPermanent) 1 else 0) {
+            Tab(selected = !state.showPermanent, onClick = { vm.setShowPermanent(false) },
+                text = { Text("Scheduled events (${state.events.size - places})") })
+            Tab(selected = state.showPermanent, onClick = { vm.setShowPermanent(true) },
+                text = { Text("Permanent places ($places)") })
+        }
+        if (!state.showPermanent) {
+            // ---- date window (drag both ends) ----
+            Text("When: ${dateRangeLabel(state.dayMin, state.dayMax, state.viewWindowDays)}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium)
+            RangeSlider(
+                value = state.dayMin.toFloat()..state.dayMax.toFloat(),
+                onValueChange = { r -> vm.setDayRange(r.start.toInt(), r.endInclusive.toInt()) },
+                valueRange = 0f..state.viewWindowDays.toFloat(),
+                steps = 0,  // continuous; day precision comes from toInt()
             )
-            Spacer(Modifier.width(8.dp))
-            Text("Show up to 1 year ahead", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = state.viewWindowDays >= 365,
+                    onCheckedChange = { vm.setExtended(it) },
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Show up to 1 year ahead", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
 
         // ---- type filters (coloured like the type tags) ----
@@ -207,16 +221,6 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
                 selected = state.onlyKids,
                 onClick = { vm.setOnlyKids(!state.onlyKids) },
                 label = { Text("Only kid friendly") },
-            )
-            FilterChip(
-                selected = state.showEvents,
-                onClick = { vm.setShowEvents(!state.showEvents) },
-                label = { Text("Events") },
-            )
-            FilterChip(
-                selected = state.showPermanent,
-                onClick = { vm.setShowPermanent(!state.showPermanent) },
-                label = { Text("Permanent places") },
             )
         }
 
@@ -289,7 +293,7 @@ private fun EventCard(ev: Event, onToggleTag: (String) -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (ev.permanent) "${ev.category.ifEmpty { "Place" }} · permanent"
-                    else formatWhenRange(ev.start, ev.end),
+                    else (if (ev.postponed) "Postponed · " else "") + formatWhenRange(ev.start, ev.end),
                     style = small, color = muted,
                 )
                 ev.distanceKm?.let { km ->
@@ -353,22 +357,19 @@ private fun EventCard(ev: Event, onToggleTag: (String) -> Unit) {
 /** Format an ISO-8601 start string for display; falls back to the raw text. */
 private fun formatWhen(iso: String): String {
     if (iso.isBlank()) return "Date TBC"
-    return runCatching {
-        val dt = OffsetDateTime.parse(iso)
-        dt.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT))
-    }.getOrElse { iso }
+    val dt = parseDate(iso) ?: return iso
+    val fmt = if (iso.length == 10) DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+        else DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+    return dt.format(fmt)
 }
 
-/** Start time, plus the end time when it's known and on the same day. */
 private fun formatWhenRange(start: String, end: String): String {
     val base = formatWhen(start)
-    if (end.isBlank()) return base
-    return runCatching {
-        val s = OffsetDateTime.parse(start)
-        val e = OffsetDateTime.parse(end)
-        if (!e.isAfter(s) || s.toLocalDate() != e.toLocalDate()) base
-        else base + " – " + e.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
-    }.getOrElse { base }
+    val s = parseDate(start) ?: return base
+    val e = parseDate(end) ?: return base
+    if (!e.isAfter(s)) return base
+    if (s.toLocalDate() != e.toLocalDate()) return base + " – " + formatWhen(end)
+    return base + " – " + e.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
 }
 
 /** Lightly tidy an OSM opening_hours string for display. */

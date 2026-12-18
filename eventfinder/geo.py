@@ -1,7 +1,7 @@
 """Geocoding (OpenStreetMap / Nominatim) and distance helpers.
 
 Nothing here needs an API key. Nominatim asks callers to send a descriptive
-User-Agent and to stay under ~1 request/second, so we cache every lookup on
+User-Agent and to stay under ~1 request/second, so we cache successful lookups on
 disk and throttle live calls.
 """
 from __future__ import annotations
@@ -66,9 +66,8 @@ def geocode(query: str, cache: Optional[dict] = None) -> Optional[Location]:
     if not query:
         return None
     key = query.lower()
-    if cache is not None and key in cache:
-        hit = cache[key]
-        return Location(**hit) if hit else None
+    if cache is not None and cache.get(key):
+        return Location(**cache[key])
 
     data = _request(
         "search", {"q": query, "format": "json", "limit": 1, "addressdetails": 0}
@@ -85,8 +84,8 @@ def geocode(query: str, cache: Optional[dict] = None) -> Optional[Location]:
         except (KeyError, ValueError, TypeError):
             result = None
 
-    if cache is not None:
-        cache[key] = result.as_dict() if result else None
+    if cache is not None and result:
+        cache[key] = result.as_dict()
     return result
 
 

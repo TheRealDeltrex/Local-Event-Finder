@@ -21,7 +21,7 @@ const dateLabelEl = el("#date-label");
 let viewWindow = 14;
 
 let allEvents = [];      // everything the last search returned
-let lastSearchRange = 40;
+const tabs = setupResults(render, search);
 
 // ---------------------------------------------------------------- helpers
 function setStatus(msg, isError = false, busy = false) {
@@ -37,24 +37,6 @@ function mapsUrl(ev) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.title)}`;
 }
 
-function fmtWhen(iso) {
-  if (!iso) return "Date TBC";
-  const d = new Date(iso);
-  if (isNaN(d)) return iso;
-  const opts = { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
-  return d.toLocaleString(undefined, opts);
-}
-// "Sat, 2 Aug, 19:00 – 22:00" when an end time on the same day is known.
-function fmtWhenRange(start, end) {
-  const base = fmtWhen(start);
-  if (!end) return base;
-  const s = new Date(start), e = new Date(end);
-  if (isNaN(s) || isNaN(e) || e <= s) return base;
-  const sameDay = s.toDateString() === e.toDateString();
-  const t = (d) => d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  return sameDay ? `${base} – ${t(e)}` : base;
-}
-// Lightly tidy an OSM opening_hours string for display.
 function prettyHours(s) {
   return String(s).replace(/\s*;\s*/g, " · ").trim();
 }
@@ -65,8 +47,6 @@ function activeFilters() {
   return {
     types,
     onlyKids: el("#only-kids").checked,
-    events: el("#show-events").checked,
-    permanent: el("#show-permanent").checked,
   };
 }
 // Remember which types were switched off (per browser).
@@ -82,13 +62,6 @@ function loadTypeFilter() {
 }
 
 // ---- date range (dual slider, day offsets within the 2-week window) ----
-function dayOffset(iso) {
-  if (!iso) return null;
-  const t = Date.parse(iso);
-  if (isNaN(t)) return null;
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  return Math.floor((t - start.getTime()) / 86400000);
-}
 function labelForDay(offset) {
   if (offset <= 0) return "today";
   if (offset === 1) return "tomorrow";
@@ -116,19 +89,15 @@ function setViewWindow(days) {
   render();
 }
 function inDateRange(ev) {
-  if (ev.permanent) return true;          // any-day places always qualify
-  const off = dayOffset(ev.start);
-  if (off === null) return true;          // undated / recurring listings
-  const lo = Math.min(Number(dayMinEl.value), Number(dayMaxEl.value));
-  const hi = Math.max(Number(dayMinEl.value), Number(dayMaxEl.value));
-  return Math.max(off, 0) >= lo && Math.max(off, 0) <= hi;
+  const a = Number(dayMinEl.value), b = Number(dayMaxEl.value);
+  return matchesDates(ev, Math.min(a, b), Math.max(a, b));
 }
 
 // --------------------------------------------------------------- rendering
 function passesFilter(ev, filters, maxRange) {
   if (ev.distance_km != null && ev.distance_km > maxRange) return false;
   if (!inDateRange(ev)) return false;
-  if (ev.permanent ? !filters.permanent : !filters.events) return false;
+  if (!tabs.accepts(ev)) return false;
   if (!filters.types.has(ev.type || "unknown")) return false;
   if (filters.onlyKids && !(ev.tags || []).includes("kids")) return false;
   return true;
@@ -157,7 +126,7 @@ function render() {
     a.href = ev.url || "#";
     node.querySelector(".event-when").textContent = ev.permanent
       ? `${ev.category || "Place"} · ${ev.hours ? prettyHours(ev.hours) : "permanent"}`
-      : fmtWhenRange(ev.start, ev.end);
+      : formatSchedule(ev);
     const distEl = node.querySelector(".event-dist");
     if (ev.distance_km != null) {
       distEl.textContent = `${ev.distance_km} km${ev.direction ? " " + ev.direction : ""}`;
@@ -220,6 +189,7 @@ async function toggleTag(ev, tag, btn) {
 // --------------------------------------------------------------- searching
 async function search(payload) {
   setStatus("Searching for events…", false, true);
+  el("#expand-range").disabled = true;
   el("#btn-search").disabled = true;
   el("#btn-geo").disabled = true;
   try {
@@ -234,14 +204,15 @@ async function search(payload) {
       return;
     }
     allEvents = data.events || [];
-    lastSearchRange = data.range_km;
+    tabs.searched(data.range_km, payload, allEvents);
     logEl.innerHTML = (data.log || []).map((l) => `<li>${escapeHtml(l)}</li>`).join("");
     const near = data.place && data.place.label ? data.place.label.split(",").slice(0, 2).join(", ") : "you";
-    setStatus(`${allEvents.length} event(s) found within ${data.range_km} km of ${escapeHtml(near)}.`);
+    setStatus(`${allEvents.length} results within ${data.range_km} km of ${escapeHtml(near)}.`);
     render();
   } catch (e) {
     setStatus("Network error while searching.", true);
   } finally {
+    el("#expand-range").disabled = false;
     el("#btn-search").disabled = false;
     el("#btn-geo").disabled = false;
   }
@@ -288,7 +259,7 @@ rangeEl.addEventListener("input", () => {
 document.querySelectorAll(".type-filter").forEach((c) =>
   c.addEventListener("change", () => { saveTypeFilter(); render(); })
 );
-["#only-kids", "#show-events", "#show-permanent"].forEach((id) =>
+["#only-kids"].forEach((id) =>
   el(id).addEventListener("change", render)
 );
 function setAllTypes(on) {

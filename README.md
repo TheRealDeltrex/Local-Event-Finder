@@ -25,7 +25,11 @@ Licensed GPL-3.0; what changed in each release is in the [changelog](CHANGELOG.m
 - **Tag by type**: every result gets a colour-coded type (or "unknown") you can filter by.
 - **Mark kid friendly** only what is aimed at children, with a manual on/off switch that is
   remembered for next time.
-- **Filter** by type, distance and date, or show only events or only permanent places.
+- **Switch tabs** between Scheduled events and Permanent places without repeating a search.
+  Date filters apply to scheduled events and include events already in progress.
+  Listings without an end time stay visible through their local start day.
+- **Adjust distance** to narrow results instantly. To go beyond the last search, use
+  the expanded search button to fetch more results at the same location.
 
 No accounts and no API keys. Your searches and tags stay on your device.
 
@@ -86,7 +90,7 @@ To build the Android app yourself, see [android/README.md](android/README.md).
 | --- | --- |
 | `eventfinder/`, `app.py`, `templates/`, `static/` | Local web app (Python + Flask) |
 | `android/` | Android app (Kotlin + Jetpack Compose) |
-| `docs/` | Website, browser version and the logo (served by GitHub Pages) |
+| `docs/` | Website, browser version, shared web UI script and the logo (served by GitHub Pages) |
 | `scripts/` | Version and consistency tools |
 
 ## Versions and releases
@@ -110,6 +114,16 @@ made in all three. `python scripts/check_parity.py` compares them (keywords,
 place types, sources and search features) and fails if they've drifted, and
 `python scripts/version.py check` confirms the version is set everywhere. Both
 run automatically on every pull request.
+
+### Regression tests
+
+From the repository root with the Python dependencies installed, run
+`python -m unittest discover -s tests -v`. To test both web clients, use Node 20
+or newer and run `npm install --no-save --ignore-scripts jsdom@26.1.0`, then
+`node --test tests/search.test.cjs`. These tests use simulated search results.
+
+For Android, run `./gradlew :app:testDebugUnitTest` from `android/` with
+JDK 17 and the Android SDK installed. On Windows use `gradlew.bat`.
 
 ## Good to know
 

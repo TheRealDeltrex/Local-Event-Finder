@@ -8,11 +8,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
-import java.time.Instant
-import java.time.LocalDate
-import java.time.OffsetDateTime
-import java.time.ZoneOffset
-import java.time.temporal.ChronoUnit
+import java.time.ZonedDateTime
 
 /**
  * The scraping pipeline, ported from the web app's scraper.py.
@@ -201,6 +197,8 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
             collectNodes(parsed, nodes)
             for (node in nodes) {
                 if (!isEvent(node)) continue
+                val status = listingStatus(text(node.opt("eventStatus")))
+                if (status == ListingStatus.CANCELLED) continue
                 val title = text(node.opt("name"))
                 if (title.isEmpty()) continue
                 val url = text(node.opt("url"))
@@ -218,6 +216,7 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
                         source = sourceName,
                         description = description,
                         start = start,
+                        postponed = status == ListingStatus.POSTPONED,
                         end = text(node.opt("endDate")),
                         image = text(node.opt("image")),
                         address = loc.address,
@@ -270,15 +269,11 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
             }
         }
 
-        val now = Instant.now()
-        val windowStart = now.minus(1, ChronoUnit.DAYS)
-        val windowEnd = now.plus(windowDays, ChronoUnit.DAYS)
+        val now = ZonedDateTime.now()
         val results = ArrayList<Event>()
         var droppedOld = 0
         for (ev in collected.values) {
-            // Keep events in the next `windowDays`; undated listings are kept.
-            val dt = parseStart(ev.start)
-            if (dt != null && (dt.isBefore(windowStart) || dt.isAfter(windowEnd))) {
+            if (!ev.matchesDates(0, windowDays.toInt(), now)) {
                 droppedOld++
                 continue
             }
@@ -322,24 +317,11 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
         return results
     }
 
-    private fun parseStart(s: String): Instant? {
-        if (s.isBlank()) return null
-        return try {
-            OffsetDateTime.parse(s).toInstant()
-        } catch (e: Exception) {
-            try {
-                LocalDate.parse(s.take(10)).atStartOfDay(ZoneOffset.UTC).toInstant()
-            } catch (e2: Exception) {
-                null
-            }
-        }
-    }
-
     private fun sortGroup(e: Event): Int =
-        if (e.permanent) 2 else if (parseStart(e.start) == null) 1 else 0
+        if (e.permanent) 2 else if (parseDate(e.start) == null) 1 else 0
 
     private fun sortValue(e: Event): Double {
-        val dt = if (e.permanent) null else parseStart(e.start)
+        val dt = if (e.permanent) null else parseDate(e.start)?.toInstant()
         return dt?.toEpochMilli()?.toDouble() ?: (e.distanceKm ?: 0.0)
     }
 
