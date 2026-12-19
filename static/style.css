@@ -184,3 +184,11 @@ footer.credit a { color: var(--accent); }
 .result-tabs [aria-selected="true"] { color: var(--accent); border-color: currentColor; font-weight: 600; }
 #expand-range { margin-top: .75rem; }
 #expand-range[hidden], #date-controls[hidden] { display: none; }
+
+.price-filter { display: flex; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+#price-filter {
+  background: var(--surface-2); color: var(--text); font: inherit; padding: .5rem;
+  border: 1px solid var(--border); border-radius: .5rem;
+}
+.ticket-info { font-size: .9rem; margin-top: .5rem; overflow-wrap: anywhere; }
+.ticket-info a { margin-inline-start: .65rem; color: var(--accent); }

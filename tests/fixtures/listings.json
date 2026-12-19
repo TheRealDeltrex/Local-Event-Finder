@@ -1,0 +1,38 @@
+{
+  "@context": "https://schema.org",
+  "@graph": [{
+    "@type": "ItemList",
+    "itemListElement": [
+      {"@type": "ListItem", "item": {
+        "@type": ["MusicEvent", "Event"],
+        "name": "Jazz Night!",
+        "url": "https://first.example/jazz",
+        "startDate": "2032-04-04T20:00:00+02:00",
+        "location": {"name": "Stadt-Halle", "geo": {"latitude": 52, "longitude": 9}},
+        "offers": [{"@type": "AggregateOffer", "lowPrice": "12,50", "highPrice": 28,
+                    "priceCurrency": "eur", "availability": "https://schema.org/InStock",
+                    "url": "https://tickets.example/jazz"}]
+      }},
+      {"@type": "ListItem", "item": {
+        "@type": "Event", "name": "JAZZ NIGHT",
+        "url": "https://second.example/jazz",
+        "startDate": "2032-04-04T18:00:00Z",
+        "location": {"name": "Stadthalle", "geo": {"latitude": 52.0001, "longitude": 9}},
+        "offers": {"price": 0}
+      }},
+      {"@type": "Event", "name": "Jazz Night",
+       "url": "https://third.example/jazz",
+       "startDate": "2032-04-04T18:00:00Z",
+       "location": {"name": "Stadthalle", "geo": {"latitude": 52.01, "longitude": 9}},
+       "offers": {"price": "TBC", "url": "javascript:void(0)"}},
+      {"@type": "Event", "name": "Jazz Night", "startDate": "2032-04-04T19:00:00Z",
+       "location": {"name": "Stadthalle", "geo": {"latitude": 52, "longitude": 9}},
+       "offers": {"price": "17", "availability": "https://schema.org/SoldOut"}},
+      {"@type": "Event", "name": "Jazz Night", "startDate": "2032-04-04T18:00:00Z",
+       "location": {"name": "Studio", "geo": {"latitude": 52, "longitude": 9}},
+       "isAccessibleForFree": true},
+      {"@type": "Event", "name": "Cancelled", "eventStatus": "EventCancelled"},
+      {"@type": "EventVenue", "name": "Stadthalle"}
+    ]
+  }]
+}

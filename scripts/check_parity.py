@@ -119,7 +119,7 @@ def main() -> int:
         "android": urls(read(KT / "data/Places.kt"), overpass),
         "browser": urls(JS, overpass),
     }
-    source = r'"(https://(?:www\.meetup\.com|allevents\.in)/[^"]*\{[^"]+)"'
+    source = r'"(https://(?:www\.meetup\.com|allevents\.in|www\.eventbrite\.com|stayhappening\.com)/[^"]*\{[^"]+)"'
     checks["event sources"] = {
         "python": urls(read(PY["store"]), source),
         "android": urls(read(KT / "data/Sources.kt"), source),

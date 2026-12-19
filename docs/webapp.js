@@ -19,6 +19,8 @@ const APP_VERSION = window.LEF_VERSION || "dev";   // stamped into version.js
 // sources are handled by gatherAllEvents(): origin city + nearby towns.
 const SOURCES = [
   { name: "Meetup", url: "https://www.meetup.com/find/?location={cc}--{city}&source=EVENTS" },
+  { name: "Eventbrite", url: "https://www.eventbrite.com/d/{cc}--{city_lower}/events/" },
+  { name: "StayHappening", url: "https://stayhappening.com/{city_lower}" },
   { name: "AllEvents", url: "https://allevents.in/{city_lower}/all" },
   { name: "AllEvents · Music", url: "https://allevents.in/{city_lower}/music" },
   { name: "AllEvents · Theatre", url: "https://allevents.in/{city_lower}/theatre" },
@@ -228,15 +230,18 @@ function eid(url, title, start) {
   return "e" + (h >>> 0).toString(16);
 }
 function collectNodes(root, out) {
-  if (Array.isArray(root)) root.forEach((n) => collectNodes(n, out));
-  else if (root && typeof root === "object") {
-    out.push(root);
-    if (Array.isArray(root["@graph"])) collectNodes(root["@graph"], out);
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop();
+    if (!node || typeof node !== "object") continue;
+    if (!Array.isArray(node)) out.push(node);
+    const children = Object.values(node);
+    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
   }
 }
 function isEvent(node) {
   const t = node["@type"]; if (!t) return false;
-  return (Array.isArray(t) ? t : [t]).some((x) => String(x).includes("Event"));
+  return (Array.isArray(t) ? t : [t]).some((x) => String(x).replace(/\/$/, "").endsWith("Event"));
 }
 function txt(v) {
   if (Array.isArray(v)) v = v[0];
@@ -248,7 +253,7 @@ function locFields(node) {
   if (!loc || typeof loc !== "object") return { address: "", locality: "", lat: null, lon: null };
   if (String(loc["@type"] || "").includes("Virtual")) return { address: "", locality: "", lat: null, lon: null };
   let lat = null, lon = null;
-  if (loc.geo) { lat = parseFloat(loc.geo.latitude); lon = parseFloat(loc.geo.longitude); if (isNaN(lat)) lat = lon = null; }
+  if (loc.geo) { lat = parseFloat(loc.geo.latitude); lon = parseFloat(loc.geo.longitude); if (!Number.isFinite(lat) || !Number.isFinite(lon)) lat = lon = null; }
   let locality = "", parts = [];
   const a = loc.address;
   if (a && typeof a === "object") {
@@ -260,6 +265,62 @@ function locFields(node) {
   const address = [name, ...parts].filter(Boolean).join(", ");
   return { address, locality, lat, lon };
 }
+function ticketOffers(node) {
+  const amount = value => {
+    const text = String(value).trim().replace(",", ".");
+    return /^\d{1,12}(?:\.\d{1,6})?$/.test(text) ? Number(text) : null;
+  };
+  const tickets = [];
+  for (const offer of [].concat(node.offers || [])) {
+    if (!offer || typeof offer !== "object") continue;
+    const low = amount(offer.lowPrice ?? offer.price), high = amount(offer.highPrice);
+    const currency = txt(offer.priceCurrency).toUpperCase();
+    const ticket = {
+      low, high: low != null && high != null && high >= low ? high : null,
+      currency: /^[A-Z]{3}$/.test(currency) ? currency : "",
+      availability: txt(offer.availability).replace(/\/$/, "").split("/").pop(),
+      url: webLink(offer.url),
+    };
+    if (!tickets.some(t => JSON.stringify(t) === JSON.stringify(ticket))) tickets.push(ticket);
+  }
+  if (String(node.isAccessibleForFree).toLowerCase() === "true" && !tickets.some(t => t.low === 0))
+    tickets.push({ low: 0, high: null, currency: "", availability: "", url: "" });
+  return tickets;
+}
+
+function deduplicate(events) {
+  const normalize = s => (s || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const groups = new Map(), output = [];
+  for (const ev of events) {
+    const title = normalize(ev.title), time = localDate(ev.start).getTime();
+    if (ev.permanent || !title || isNaN(time)) {
+      output.push(ev);
+      continue;
+    }
+    const key = title + "|" + (ev.start.length === 10 ? ev.start : time);
+    if (!groups.has(key)) groups.set(key, []);
+    const group = groups.get(key);
+    const match = group.find(other =>
+      (!ev.venue || !other.venue || normalize(ev.venue) === normalize(other.venue)) &&
+      haversine(ev.lat, ev.lon, other.lat, other.lon) <= 0.075);
+    if (!match) {
+      group.push(ev);
+      output.push(ev);
+      continue;
+    }
+    if (store.overrides[ev.id] && !store.overrides[match.id]) match.id = ev.id;
+    match.alternatives ??= [];
+    if (ev.url && ev.url !== match.url && !match.alternatives.includes(ev.url))
+      match.alternatives.push(ev.url);
+    match.tickets ??= [];
+    for (const t of ev.tickets || [])
+      if (!match.tickets.some(other => JSON.stringify(other) === JSON.stringify(t))) match.tickets.push(t);
+    match.postponed ||= ev.postponed;
+    match.end ||= ev.end;
+  }
+  return output;
+}
+
 function extractEvents(html, sourceName) {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const out = [], seen = new Set();
@@ -271,11 +332,13 @@ function extractEvents(html, sourceName) {
       const status = txt(node.eventStatus).replace(/\/$/, "").split("/").pop();
       if (status === "EventCancelled") continue;
       const title = txt(node.name); if (!title) continue;
-      const url = txt(node.url), start = txt(node.startDate), id = eid(url, title, start);
+      const lf = locFields(node);
+      const url = txt(node.url), start = txt(node.startDate), id = eid(url || lf.address, title, start);
       if (seen.has(id)) continue; seen.add(id);
-      const lf = locFields(node), description = txt(node.description);
+      const description = txt(node.description);
       const ldTypes = [].concat(node["@type"] || []).map(String);
       out.push({ id, title, url, source: sourceName, description, start,
+        venue: txt(node.location), tickets: ticketOffers(node),
         postponed: status === "EventPostponed", end: txt(node.endDate), image: txt(node.image), address: lf.address, locality: lf.locality,
         lat: lf.lat, lon: lf.lon, type: eventType(title, description, ldTypes, sourceName),
         autoTags: autoTags(title, description, ldTypes), tags: [] });
@@ -543,7 +606,7 @@ async function runSearch(place, rangeKm, log) {
     window.__lef_sample = false;
   }
 
-  const results = [];
+  const nearby = [];
   for (const ev of collected.values()) {
     if (ev.lat == null || ev.lon == null) {
       const q = ev.address || ev.locality; if (!q) continue;
@@ -553,9 +616,10 @@ async function runSearch(place, rangeKm, log) {
     ev.distance_km = Math.round(haversine(place.lat, place.lon, ev.lat, ev.lon) * 10) / 10;
     if (ev.distance_km > rangeKm) continue;
     ev.direction = ev.distance_km > 0 ? compass16(place.lat, place.lon, ev.lat, ev.lon) : "";
-    ev.tags = effectiveTags(ev);
-    results.push(ev);
+    nearby.push(ev);
   }
+  const results = deduplicate(nearby);
+  for (const ev of results) ev.tags = effectiveTags(ev);
   // upcoming dated events first, then undated events, then permanent (nearest)
   const rank = (e) => {
     if (e.permanent) return [2, e.distance_km || 0];
@@ -586,7 +650,7 @@ function mapsUrl(ev) {
 function activeFilters() {
   const types = new Set();
   document.querySelectorAll(".type-filter:checked").forEach((c) => types.add(c.value));
-  return { types, onlyKids: el("#only-kids").checked };
+  return { types, price: el("#price-filter").value, onlyKids: el("#only-kids").checked };
 }
 // Type filter chips, built from TYPES; switched-off types are remembered.
 const TYPE_FILTER_KEY = "lef_hidden_types";
@@ -651,7 +715,7 @@ function render() {
   const shown = allEvents.filter((ev) => {
     if (ev.distance_km != null && ev.distance_km > maxR) return false;
     if (!inDateRange(ev)) return false;
-    if (!tabs.accepts(ev)) return false;
+    if (!tabs.accepts(ev) || !matchesPrice(ev, filters.price)) return false;
     if (!filters.types.has(ev.type || "unknown")) return false;
     if (filters.onlyKids && !ev.tags.includes("kids")) return false;
     return true;
@@ -667,11 +731,12 @@ function render() {
       : formatSchedule(ev);
     const descText = ev.permanent ? "" : (ev.description || "");
     card.innerHTML = `<div class="event-main">
-      <h3 class="event-title"><a target="_blank" rel="noopener" href="${esc(ev.url || "#")}">${esc(ev.title)}</a></h3>
+      <h3 class="event-title"><a target="_blank" rel="noopener" href="${esc(webLink(ev.url) || "#")}">${esc(ev.title)}</a></h3>
       <p class="event-meta"><span>${esc(whenText)}</span><span class="dot">·</span>
         <a class="event-dist" target="_blank" rel="noopener" title="Open in Google Maps" href="${esc(mapsUrl(ev))}">${ev.distance_km} km${ev.direction ? " " + esc(ev.direction) : ""}</a>${ev.locality ? `<span>· ${esc(ev.locality)}</span>` : ""}</p>
       ${descText ? `<p class="event-desc">${esc(descText)}</p>` : ""}
     </div><div class="event-tags"><span class="type-tag">${esc(type.label)}</span></div>`;
+    showTickets(card.querySelector(".event-main"), ev);
     const tagWrap = card.querySelector(".event-tags");
     for (const tag of TAGS) {
       const on = ev.tags.includes(tag);
@@ -743,7 +808,7 @@ el("#range").addEventListener("input", () => { el("#range-val").textContent = el
 buildTypeFilters();
 el("#types-all").onclick = () => setAllTypes(true);
 el("#types-none").onclick = () => setAllTypes(false);
-["#only-kids"].forEach((id) => el(id).addEventListener("change", render));
+["#only-kids", "#price-filter"].forEach((id) => el(id).addEventListener("change", render));
 
 function onDaySlide(e) {
   const mn = el("#day-min"), mx = el("#day-max");

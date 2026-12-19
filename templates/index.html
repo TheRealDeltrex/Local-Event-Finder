@@ -36,6 +36,14 @@
         <button type="button" role="tab" id="places-tab" aria-controls="results" aria-selected="false" tabindex="-1">Permanent places</button>
       </div>
       <div class="range-row" id="date-controls">
+        <label class="price-filter">Admission
+          <select id="price-filter">
+            <option value="all">All prices</option>
+            <option value="free">Free</option>
+            <option value="paid">Paid</option>
+            <option value="unknown">Price unknown</option>
+          </select>
+        </label>
         <label>When: <strong id="date-label">next 2 weeks</strong></label>
         <div class="dual" id="date-dual">
           <div class="dual-track"></div>
@@ -82,7 +90,7 @@
       <ul id="log"></ul>
       <p class="muted small">
         Events come from structured (schema.org) data published by event sites.
-        Geocoding &amp; distance use OpenStreetMap. Your searches and tags stay on this machine.
+        Geocoding &amp; distance use OpenStreetMap. Tags stay on this machine. Searches contact mapping services and event sites.
       </p>
     </details>
 

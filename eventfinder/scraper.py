@@ -20,7 +20,7 @@ from urllib.parse import quote
 import requests
 from bs4 import BeautifulSoup
 
-from . import geo, tagging
+from . import geo, tagging, listings
 from .places import fetch_places, nearby_localities
 from .models import Event, event_id
 
@@ -34,22 +34,21 @@ BROWSER_UA = (
 # JSON-LD extraction
 # --------------------------------------------------------------------------
 def _iter_ld_nodes(data) -> Iterable[dict]:
-    """Yield every dict node in a JSON-LD payload, unwrapping @graph/lists."""
+    """Walk embedded objects in document order, including ItemList and @graph."""
     stack = [data]
     while stack:
         node = stack.pop()
         if isinstance(node, list):
-            stack.extend(node)
+            stack.extend(reversed(node))
         elif isinstance(node, dict):
-            if "@graph" in node and isinstance(node["@graph"], list):
-                stack.extend(node["@graph"])
             yield node
+            stack.extend(reversed(node.values()))
 
 
 def _is_event(node: dict) -> bool:
     t = node.get("@type", "")
     types = t if isinstance(t, list) else [t]
-    return any("Event" in str(x) for x in types)
+    return any(str(x).rstrip("/").endswith("Event") for x in types)
 
 
 def _first(value):
@@ -86,7 +85,7 @@ def _location_fields(node: dict) -> tuple[str, str, Optional[float], Optional[fl
     locality = ""
     parts: list[str] = []
     if isinstance(addr, dict):
-        locality = addr.get("addressLocality", "") or ""
+        locality = _text(addr.get("addressLocality"))
         for key in ("streetAddress", "addressLocality", "postalCode", "addressCountry"):
             val = addr.get(key)
             if val and val not in parts:
@@ -94,7 +93,7 @@ def _location_fields(node: dict) -> tuple[str, str, Optional[float], Optional[fl
     elif isinstance(addr, str):
         parts.append(addr)
 
-    name = loc.get("name", "")
+    name = _text(loc.get("name"))
     address = ", ".join(p for p in ([name] if name else []) + parts if p)
     return html.unescape(address), html.unescape(locality), lat, lon
 
@@ -123,11 +122,11 @@ def extract_events(html: str, source_name: str) -> list[Event]:
             start = _text(node.get("startDate"))
             if not title:
                 continue
-            eid = event_id(url, title, start)
+            address, locality, lat, lon = _location_fields(node)
+            eid = event_id(url or address, title, start)
             if eid in seen:
                 continue
             seen.add(eid)
-            address, locality, lat, lon = _location_fields(node)
             description = _text(node.get("description"))
             ld = node.get("@type", "")
             ld_types = [str(x) for x in (ld if isinstance(ld, list) else [ld])]
@@ -143,6 +142,8 @@ def extract_events(html: str, source_name: str) -> list[Event]:
                     end=_text(node.get("endDate")),
                     image=_text(node.get("image")),
                     address=address,
+                    venue=_text(node.get("location")),
+                    tickets=listings.tickets(node),
                     locality=locality,
                     lat=lat,
                     lon=lon,
@@ -390,8 +391,10 @@ def run_search(
             geo.compass16(origin_lat, origin_lon, ev.lat, ev.lon)
             if ev.distance_km > 0 else ""
         )
-        _apply_manual(ev, manual)
         results.append(ev)
+    results = listings.deduplicate(results, _parse_start, manual)
+    for ev in results:
+        _apply_manual(ev, manual)
     store.save_geocode_cache(geocode_cache)
     if dropped_old:
         log.append(f"skipped {dropped_old} event(s) outside the next {window_days} days")
