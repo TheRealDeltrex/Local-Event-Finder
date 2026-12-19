@@ -14,6 +14,8 @@ object Sources {
      *  different events (concerts, theatre, comedy, shows), so pull several. */
     val DEFAULTS = listOf(
         Source("Meetup", "https://www.meetup.com/find/?location={cc}--{city}&source=EVENTS"),
+        Source("Eventbrite", "https://www.eventbrite.com/d/{cc}--{city_lower}/events/"),
+        Source("StayHappening", "https://stayhappening.com/{city_lower}"),
         Source("AllEvents", "https://allevents.in/{city_lower}/all"),
         Source("AllEvents · Music", "https://allevents.in/{city_lower}/music"),
         Source("AllEvents · Theatre", "https://allevents.in/{city_lower}/theatre"),

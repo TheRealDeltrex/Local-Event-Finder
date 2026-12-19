@@ -3,6 +3,8 @@ package com.therealdeltrex.localeventfinder
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.therealdeltrex.localeventfinder.data.Admission
+import com.therealdeltrex.localeventfinder.data.matchesPrice
 import com.therealdeltrex.localeventfinder.data.matchesDates
 import com.therealdeltrex.localeventfinder.data.Event
 import com.therealdeltrex.localeventfinder.data.Geo
@@ -30,6 +32,7 @@ data class UiState(
     val dayMax: Int = 14,          // date-window end; two weeks by default
     val viewWindowDays: Int = 14,  // slider span: 14 (2 weeks) or 365 (1 year)
     val hiddenTypes: Set<String> = emptySet(),  // type keys switched off in the filter
+    val admission: Admission = Admission.ALL,
     val onlyKids: Boolean = false,
     val showPermanent: Boolean = false,
     val searchedKm: Int? = null,
@@ -45,7 +48,7 @@ data class UiState(
             val typeOk = ev.type !in hiddenTypes
             val kidsOk = !onlyKids || Tagging.TAG_KIDS in ev.tags
             val kindOk = ev.permanent == showPermanent
-            within && typeOk && kidsOk && kindOk && ev.matchesDates(dayMin, dayMax)
+            within && typeOk && kidsOk && kindOk && ev.matchesPrice(admission) && ev.matchesDates(dayMin, dayMax)
         }
 }
 
@@ -108,6 +111,7 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
         store.saveHiddenTypes(hidden)
     }
 
+    fun setAdmission(value: Admission) = _state.update { it.copy(admission = value) }
     fun setOnlyKids(on: Boolean) = _state.update { it.copy(onlyKids = on) }
     fun expandSearch() {
         val place = _state.value.origin ?: return

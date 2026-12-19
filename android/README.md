@@ -4,7 +4,7 @@ The Android version of Local Events Finder. It runs the same search as the
 [local web app](../README.md), rebuilt in Kotlin + Jetpack Compose:
 
 - **Web scraping** of schema.org `Event` JSON-LD from configurable sources
-  (Meetup + AllEvents by default) using OkHttp + Jsoup — one extractor across
+  (Meetup, Eventbrite, StayHappening and AllEvents) using OkHttp + Jsoup — one extractor across
   many sites.
 - **Location** from the device (Google Play Services fused location) or a typed
   town/city, resolved with OpenStreetMap / Nominatim.

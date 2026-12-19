@@ -13,6 +13,34 @@ import org.junit.Test
 class SearchTest {
     private val event = Event("1", "Concert", "", "", distanceKm = 2.0)
 
+    @Test fun nestedListingsAndPrices() {
+        val raw = checkNotNull(javaClass.getResourceAsStream("/listings.json"))
+            .bufferedReader().use { it.readText() }
+        val html = """<script type="application/ld+json">$raw</script>"""
+        val client = OkHttpClient()
+        val listings = Scraper(client, Geo(client)).extractEvents(html, "Test")
+        assertEquals(5, listings.size)
+        val results = deduplicate(listings, setOf(listings[1].id))
+        assertEquals(4, results.size)
+        val jazz = results.first()
+        assertEquals(listings[1].id, jazz.id)
+        assertEquals(listOf("https://second.example/jazz"), jazz.alternatives)
+        assertEquals("12.5–28 EUR · In Stock", jazz.tickets.first().label())
+        assertEquals("https://tickets.example/jazz", jazz.tickets.first().url)
+        assertTrue(jazz.matchesPrice(Admission.FREE) && jazz.matchesPrice(Admission.PAID))
+        assertTrue(results[1].matchesPrice(Admission.UNKNOWN))
+        assertEquals("", results[1].tickets.first().url)
+        assertEquals("17 (currency unknown) · Sold Out", results[2].tickets.first().label())
+        assertTrue(results[3].matchesPrice(Admission.FREE))
+        val state = UiState(events = listOf(event.copy(tickets = jazz.tickets)), admission = Admission.FREE)
+        assertEquals(1, state.visible.size)
+        assertTrue(state.copy(admission = Admission.UNKNOWN).visible.isEmpty())
+        val city = Place(52.0, 9.0, "Test", city = "Bad Oeynhausen", cc = "de")
+        val urls = Sources.DEFAULTS.map { Sources.buildUrl(it.url, city) }
+        assertTrue("https://www.eventbrite.com/d/de--bad-oeynhausen/events/" in urls)
+        assertTrue("https://stayhappening.com/bad-oeynhausen" in urls)
+    }
+
     @Test fun schedule() {
         val now = ZonedDateTime.parse("2026-03-28T12:00:00+01:00[Europe/Berlin]")
         val festival = event.copy(start = "2026-03-25", end = "2026-03-30")

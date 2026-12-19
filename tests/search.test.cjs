@@ -29,7 +29,7 @@ for (const browser of [true, false]) {
     function results(origin, km) {
       calls.push([origin.lat, origin.lon, km]);
       return [
-        { id: "1", title: "Concert", type: "music", distance_km: 1, tags: [] },
+        { id: "1", title: "Concert", tickets: [{low: 12, currency: "EUR", url: "https://tickets.example/"}], type: "music", distance_km: 1, tags: [] },
         { id: "2", title: "Garden", type: "park", permanent: true, distance_km: 2, tags: [] },
       ];
     }
@@ -42,6 +42,11 @@ for (const browser of [true, false]) {
     await w.search(browser ? () => place : place);
     assert.match(get("results").textContent, /Concert/);
     assert.doesNotMatch(get("results").textContent, /Garden/);
+    assert.match(get("results").textContent, /12 EUR/);
+    assert.equal(get("results").querySelector(".ticket-info a").href, "https://tickets.example/");
+    get("price-filter").value = "free";
+    get("price-filter").dispatchEvent(new w.Event("change"));
+    assert.doesNotMatch(get("results").textContent, /Concert/);
     get("places-tab").click();
     assert.equal(get("date-controls").hidden, true);
     assert.match(get("results").textContent, /Garden/);
@@ -55,6 +60,9 @@ for (const browser of [true, false]) {
     assert.match(get("results").textContent, /Garden/);
     get("places-tab").dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowLeft" }));
     assert.equal(get("date-controls").hidden, false);
+    assert.equal(get("price-filter").value, "free");
+    get("price-filter").value = "paid";
+    get("price-filter").dispatchEvent(new w.Event("change"));
     assert.match(get("results").textContent, /Concert/);
     w.close();
   });
@@ -91,5 +99,29 @@ test("Pages skips cancellations, labels postponements and retries failed geocodi
   assert.equal((await w.geocode("venue")).lat, 52);
   assert.equal((await w.geocode("venue")).lon, 9);
   assert.equal(attempts, 2);
+  w.close();
+});
+
+test("Pages parses nested offers and keeps separate times, venues and distances", () => {
+  const w = load(true);
+  const html = '<script type="application/ld+json">' + read("tests/fixtures/listings.json") + '</script>';
+  const listings = w.extractEvents(html, "Test");
+  assert.equal(listings.length, 5);
+  const events = w.deduplicate(listings);
+  assert.equal(events.length, 4);
+  const [jazz, distant, later, studio] = events;
+  assert.equal(jazz.alternatives[0], "https://second.example/jazz");
+  assert.ok(w.matchesPrice(jazz, "paid") && w.matchesPrice(jazz, "free"));
+  assert.ok(w.matchesPrice(distant, "unknown") && !w.matchesPrice(distant, "free"));
+  assert.equal(distant.tickets[0].url, "");
+  assert.ok(w.matchesPrice(studio, "free"));
+  const card = w.document.createElement("div");
+  w.showTickets(card, jazz);
+  assert.match(card.textContent, /12.5–28 EUR · In Stock/);
+  assert.equal(card.querySelector("a").href, "https://tickets.example/jazz");
+  w.showTickets(card, later);
+  assert.match(card.textContent, /17 .currency unknown. · Sold Out/);
+  assert.equal(w.buildUrl("https://stayhappening.com/{city_lower}", {city:"Bad Oeynhausen"}),
+    "https://stayhappening.com/bad-oeynhausen");
   w.close();
 });

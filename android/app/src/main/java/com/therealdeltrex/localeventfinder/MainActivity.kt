@@ -36,6 +36,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.therealdeltrex.localeventfinder.data.Admission
+import com.therealdeltrex.localeventfinder.data.Ticket
+import com.therealdeltrex.localeventfinder.data.webLink
 import com.therealdeltrex.localeventfinder.data.Event
 import com.therealdeltrex.localeventfinder.data.Tagging
 import com.therealdeltrex.localeventfinder.ui.theme.KidsYellow
@@ -160,6 +163,16 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
                 text = { Text("Permanent places ($places)") })
         }
         if (!state.showPermanent) {
+            Text("Admission", style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Admission.values().forEach { option ->
+                    FilterChip(
+                        selected = state.admission == option,
+                        onClick = { vm.setAdmission(option) },
+                        label = { Text(option.label) },
+                    )
+                }
+            }
             // ---- date window (drag both ends) ----
             Text("When: ${dateRangeLabel(state.dayMin, state.dayMax, state.viewWindowDays)}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -277,14 +290,15 @@ private fun EventCard(ev: Event, onToggleTag: (String) -> Unit) {
     val context = LocalContext.current
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp)) {
+            val homepage = webLink(ev.url)
             // Title links to the event/place homepage.
             Text(
                 ev.title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
-                textDecoration = if (ev.url.isNotEmpty()) TextDecoration.Underline else null,
-                modifier = Modifier.clickableIf(ev.url.isNotEmpty()) {
-                    runCatching { uriHandler.openUri(ev.url) }
+                textDecoration = if (homepage.isNotEmpty()) TextDecoration.Underline else null,
+                modifier = Modifier.clickableIf(homepage.isNotEmpty()) {
+                    runCatching { uriHandler.openUri(homepage) }
                 },
             )
             Spacer(Modifier.height(4.dp))
@@ -310,6 +324,23 @@ private fun EventCard(ev: Event, onToggleTag: (String) -> Unit) {
                 if (ev.locality.isNotEmpty()) {
                     Text("  ·  ${ev.locality}", style = small, color = muted,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (!ev.permanent) {
+                ev.tickets.ifEmpty { listOf(Ticket()) }.forEach { ticket ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(ticket.label(), style = small, modifier = Modifier.weight(1f))
+                        if (ticket.url.isNotEmpty()) {
+                            TextButton(onClick = { runCatching { uriHandler.openUri(ticket.url) } }) {
+                                Text("Tickets")
+                            }
+                        }
+                    }
+                }
+                ev.alternatives.map(::webLink).filter { it.isNotEmpty() }.forEach { url ->
+                    TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) {
+                        Text(java.net.URI(url).host)
+                    }
                 }
             }
             if (ev.permanent && ev.hours.isNotEmpty()) {

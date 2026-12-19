@@ -1,6 +1,5 @@
 package com.therealdeltrex.localeventfinder.data
 
-import android.text.Html
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -109,14 +108,17 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
     }
 
     // ---- JSON-LD extraction ---------------------------------------------
-    /** Collect every JSON object node, unwrapping @graph and arrays. */
+    /** Traverse embedded JSON-LD objects, including ItemList and @graph. */
     private fun collectNodes(root: Any, out: MutableList<JSONObject>) {
-        when (root) {
-            is JSONArray -> for (i in 0 until root.length()) collectNodes(root.get(i), out)
-            is JSONObject -> {
-                out.add(root)
-                val graph = root.opt("@graph")
-                if (graph is JSONArray) collectNodes(graph, out)
+        val stack = ArrayDeque<Any>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            when (val item = stack.removeLast()) {
+                is JSONArray -> for (i in item.length() - 1 downTo 0) stack.add(item.get(i))
+                is JSONObject -> {
+                    out.add(item)
+                    for (key in item.keys().asSequence().toList().asReversed()) stack.add(item.get(key))
+                }
             }
         }
     }
@@ -126,7 +128,7 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
         return if (t is JSONArray) (0 until t.length()).map { t.optString(it) } else listOf(t.toString())
     }
 
-    private fun isEvent(node: JSONObject): Boolean = ldTypesOf(node).any { it.contains("Event") }
+    private fun isEvent(node: JSONObject): Boolean = ldTypesOf(node).any { it.trimEnd('/').endsWith("Event") }
 
     private fun text(value: Any?): String {
         val v = when (value) {
@@ -138,7 +140,7 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
             null -> ""
             else -> v.toString()
         }
-        return Html.fromHtml(s, Html.FROM_HTML_MODE_LEGACY).toString().trim()
+        return Jsoup.parseBodyFragment(s).text().trim()
     }
 
     private data class Loc(
@@ -181,7 +183,7 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
     }
 
     private fun unescape(s: String) =
-        Html.fromHtml(s, Html.FROM_HTML_MODE_LEGACY).toString()
+        Jsoup.parseBodyFragment(s).text()
 
     fun extractEvents(html: String, sourceName: String): List<Event> {
         val doc = Jsoup.parse(html)
@@ -203,9 +205,9 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
                 if (title.isEmpty()) continue
                 val url = text(node.opt("url"))
                 val start = text(node.opt("startDate"))
-                val eid = eventId(url, title, start)
-                if (!seen.add(eid)) continue
                 val loc = locationFields(node)
+                val eid = eventId(url.ifBlank { loc.address }, title, start)
+                if (!seen.add(eid)) continue
                 val description = text(node.opt("description"))
                 val ldTypes = ldTypesOf(node)
                 events.add(
@@ -219,6 +221,8 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
                         postponed = status == ListingStatus.POSTPONED,
                         end = text(node.opt("endDate")),
                         image = text(node.opt("image")),
+                        venue = text(node.opt("location")),
+                        tickets = ticketOffers(node),
                         address = loc.address,
                         locality = loc.locality,
                         lat = loc.lat,
@@ -270,7 +274,7 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
         }
 
         val now = ZonedDateTime.now()
-        val results = ArrayList<Event>()
+        val nearby = ArrayList<Event>()
         var droppedOld = 0
         for (ev in collected.values) {
             if (!ev.matchesDates(0, windowDays.toInt(), now)) {
@@ -288,9 +292,10 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
             ev.distanceKm = Math.round(d * 10) / 10.0
             if (ev.distanceKm!! > rangeKm) continue
             ev.direction = if (ev.distanceKm!! > 0) Geo.compass16(place.lat, place.lon, ev.lat!!, ev.lon!!) else ""
-            ev.tags = effectiveTags(ev, overrides[ev.id])
-            results.add(ev)
+            nearby.add(ev)
         }
+        val results = deduplicate(nearby, overrides.keys).toMutableList()
+        for (ev in results) ev.tags = effectiveTags(ev, overrides[ev.id])
         if (droppedOld > 0) log.add("skipped $droppedOld event(s) outside the next $windowDays days")
 
         // Permanent places you can visit any day (OpenStreetMap).
