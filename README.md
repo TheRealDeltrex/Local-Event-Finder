@@ -18,6 +18,9 @@ Licensed GPL-3.0; what changed in each release is in the [changelog](CHANGELOG.m
 
 - **Find events** from the structured event data that event sites publish, for your town and
   the towns around it.
+- **Compare tickets** with the admission filter. Free and paid options can appear on
+  the same listing. Unknown means no numeric price or explicit free admission was
+  published. Check the booking link for current availability.
 - **Find places** you can visit any day, like museums, parks, pools and viewpoints, from
   OpenStreetMap, with opening hours where known.
 - **Stay in range**: everything is measured from you, with distance and compass direction, and
@@ -31,7 +34,8 @@ Licensed GPL-3.0; what changed in each release is in the [changelog](CHANGELOG.m
 - **Adjust distance** to narrow results instantly. To go beyond the last search, use
   the expanded search button to fetch more results at the same location.
 
-No accounts and no API keys. Your searches and tags stay on your device.
+No accounts or API keys are needed. Tags stay on your device. Location searches
+contact mapping services and event sites. The browser version also uses a public proxy.
 
 ## Getting it
 
@@ -50,8 +54,11 @@ read some event sites directly, so it may find fewer scheduled events than the o
    coordinates using OpenStreetMap.
 2. **What's on.** The app reads the structured event data that event sites
    publish for search engines (schema.org `Event`), for your town and the towns
-   around it. Because it reads a standard format rather than one site's layout,
-   new sources can be added without changing the pipeline.
+   around it. It searches Meetup, Eventbrite and StayHappening for the origin city
+   and AllEvents for the city and nearby towns. It follows nested lists and graphs.
+   Listings with the same normalized title and start, compatible venue names and
+   coordinates within 75 metres share one card. Date-only listings only match
+   other date-only listings. Undated listings skip this additional comparison.
 3. **What's always there.** It adds places like museums, parks, pools and
    viewpoints from OpenStreetMap, with opening hours where known.
 4. **What's close enough.** Everything is located, measured from you (distance

@@ -79,3 +79,49 @@ function setupResults(render, repeatSearch) {
     },
   };
 }
+
+function webLink(value) {
+  try {
+    const url = new URL(value);
+    return ["https:", "http:"].includes(url.protocol) ? url.href : "";
+  } catch { return ""; }
+}
+
+function matchesPrice(ev, filter) {
+  if (ev.permanent || filter === "all") return true;
+  const offers = ev.tickets || [];
+  if (filter === "unknown") return !offers.some(t => t.low != null);
+  return offers.some(t => filter === "free" ? t.low === 0 : t.low > 0 || t.high > 0);
+}
+
+function showTickets(container, ev) {
+  if (ev.permanent) return;
+  const block = document.createElement("div");
+  block.className = "ticket-info";
+  function link(parent, url, label) {
+    if (!webLink(url)) return;
+    const a = document.createElement("a");
+    a.href = webLink(url);
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = label;
+    parent.append(a);
+  }
+  for (const t of ev.tickets?.length ? ev.tickets : [{}]) {
+    const row = document.createElement("div");
+    let price = "Price unknown";
+    if (t.low != null) {
+      const range = t.high > t.low;
+      price = t.low === 0 && !range ? "Free" :
+        [range ? t.low + "–" + t.high : t.low, t.currency || "(currency unknown)"].join(" ");
+    }
+    const status = (t.availability || "").replace(/([a-z])([A-Z])/g, "$1 $2");
+    row.append(status ? price + " · " + status : price);
+    link(row, t.url, "Tickets");
+    block.append(row);
+  }
+  for (const url of ev.alternatives || []) {
+    if (webLink(url)) link(block, url, new URL(url).hostname);
+  }
+  container.append(block);
+}

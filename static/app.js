@@ -46,7 +46,7 @@ function activeFilters() {
   document.querySelectorAll(".type-filter:checked").forEach((c) => types.add(c.value));
   return {
     types,
-    onlyKids: el("#only-kids").checked,
+    price: el("#price-filter").value, onlyKids: el("#only-kids").checked,
   };
 }
 // Remember which types were switched off (per browser).
@@ -97,7 +97,7 @@ function inDateRange(ev) {
 function passesFilter(ev, filters, maxRange) {
   if (ev.distance_km != null && ev.distance_km > maxRange) return false;
   if (!inDateRange(ev)) return false;
-  if (!tabs.accepts(ev)) return false;
+  if (!tabs.accepts(ev) || !matchesPrice(ev, filters.price)) return false;
   if (!filters.types.has(ev.type || "unknown")) return false;
   if (filters.onlyKids && !(ev.tags || []).includes("kids")) return false;
   return true;
@@ -123,7 +123,8 @@ function render() {
     const node = tpl.content.cloneNode(true);
     const a = node.querySelector(".event-title a");
     a.textContent = ev.title;
-    a.href = ev.url || "#";
+    a.href = webLink(ev.url) || "#";
+    showTickets(node.querySelector(".event-main"), ev);
     node.querySelector(".event-when").textContent = ev.permanent
       ? `${ev.category || "Place"} · ${ev.hours ? prettyHours(ev.hours) : "permanent"}`
       : formatSchedule(ev);
@@ -259,7 +260,7 @@ rangeEl.addEventListener("input", () => {
 document.querySelectorAll(".type-filter").forEach((c) =>
   c.addEventListener("change", () => { saveTypeFilter(); render(); })
 );
-["#only-kids"].forEach((id) =>
+["#only-kids", "#price-filter"].forEach((id) =>
   el(id).addEventListener("change", render)
 );
 function setAllTypes(on) {

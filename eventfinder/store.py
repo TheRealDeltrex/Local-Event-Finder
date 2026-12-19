@@ -22,6 +22,8 @@ DEFAULT_SOURCES = [
         "url": "https://www.meetup.com/find/?location={cc}--{city}&source=EVENTS",
         "enabled": True,
     },
+    {"name": "Eventbrite", "url": "https://www.eventbrite.com/d/{cc}--{city_lower}/events/", "enabled": True},
+    {"name": "StayHappening", "url": "https://stayhappening.com/{city_lower}", "enabled": True},
     # AllEvents aggregates ticketed venue events (concerts, theatre, comedy,
     # shows). Its per-category pages surface different events than /all, so we
     # pull several to cover the full range of "evening-filling" things to do.

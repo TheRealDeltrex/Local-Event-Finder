@@ -9,6 +9,13 @@ numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.0]
+
+- Search Eventbrite and StayHappening alongside Meetup and AllEvents.
+- Read nested JSON-LD listings and combine matching performances across sources.
+- Show ticket prices, currencies, availability and booking links when published.
+- Filter scheduled events by free, paid or unknown admission.
+
 ## [1.2.1]
 
 - Split results into Scheduled events and Permanent places tabs.

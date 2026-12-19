@@ -23,6 +23,9 @@ class Event:
     end: str = ""
     postponed: bool = False
     image: str = ""
+    venue: str = ""
+    tickets: list[dict] = field(default_factory=list)
+    alternatives: list[str] = field(default_factory=list)
     address: str = ""
     locality: str = ""
     lat: Optional[float] = None
