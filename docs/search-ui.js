@@ -200,6 +200,7 @@ function planner(render, searchHere) {
     };
   }
   return {
+    preview(place) { center = [place.lat, place.lon]; },
     searched(place, events) {
       center = Number.isFinite(place?.lat) && Number.isFinite(place?.lon) ? [place.lat,place.lon] : null;
       saved.checked = false;
@@ -249,4 +250,100 @@ function planner(render, searchHere) {
       container.append(row);
     }
   };
+}
+
+// Only completed, real searches are persisted. A preview is never a cache hit.
+function recentSearch(repeat, display) {
+  const key = "lef_recent_v1", autoKey = "lef_auto_v1";
+  const auto = document.getElementById("auto-refresh");
+  const info = document.getElementById("cache-info");
+  const refresh = document.getElementById("refresh");
+  const clear = document.getElementById("clear-cache");
+  let last = null, attempt = 0;
+  try {
+    auto.checked = localStorage.getItem(autoKey) === "true";
+    const value = JSON.parse(localStorage.getItem(key));
+    if (value?.place?.label && Array.isArray(value.events) && value.time && value.km) last = value;
+  } catch { /* Continue without storage. */ }
+
+  function controls() {
+    clear.hidden = refresh.hidden = !last;
+    info.textContent = last ? tr("Last update") + " · " + last.place.label + " · " + last.km +
+      " km · " + new Date(last.time).toLocaleString(uiLocale) : "";
+  }
+  function restore() {
+    if (!last) return;
+    document.getElementById("range").value = last.km;
+    document.getElementById("range-val").textContent = last.km;
+    document.getElementById("loc-name").value = last.place.city || last.place.label.split(",")[0];
+    display(last.place, last.km, last.events);
+    setStatus(tr("Showing cached results"));
+  }
+  function update() {
+    if (!last || document.getElementById("btn-search").disabled) return;
+    attempt = Date.now();
+    repeat(last.place, last.km);
+  }
+  function check() {
+    if (last && auto.checked && !document.hidden && navigator.onLine !== false &&
+        !document.getElementById("saved-only").checked &&
+        Date.now() - Math.max(last.time, attempt) >= 3 * 3600000) update();
+  }
+  auto.onchange = () => {
+    try { localStorage.setItem(autoKey, String(auto.checked)); } catch {}
+    check();
+  };
+  refresh.onclick = update;
+  clear.onclick = () => {
+    last = null;
+    localStorage.removeItem(key);
+    controls();
+  };
+  controls();
+  restore();
+  window.setInterval(check, 60000);
+  document.addEventListener("visibilitychange", check);
+  window.addEventListener("online", check);
+  return {
+    check,
+    restore,
+    current: () => last,
+    updateTags(event) {
+      const row = last?.events.find(e => e.id === event.id);
+      if (!row) return;
+      row.tags = event.tags;
+      try { localStorage.setItem(key, JSON.stringify(last)); } catch {}
+    },
+    save(place, km, events) {
+      if (!events.length || events.some(e => e.source === "Sample")) return;
+      last = {place, km, events, time:Date.now()};
+      controls();
+      try { localStorage.setItem(key, JSON.stringify(last)); }
+      catch { info.textContent += " · " + tr("Not saved offline"); }
+    },
+    preview(place, km, events) {
+      if (!events.length || (last && last.place.lat === place.lat && last.place.lon === place.lon && last.km === km)) return;
+      display(place, km, events);
+      setStatus(tr("Partial results · still searching…"), false, true);
+    },
+  };
+}
+
+async function readBatches(response, preview) {
+  if (!response.headers?.get("content-type")?.includes("application/x-ndjson")) return response.json();
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const {value,done} = await reader.read();
+    buffer += decoder.decode(value, {stream:!done});
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    for (const line of lines) {
+      if (!line) continue;
+      const batch = JSON.parse(line);
+      if (batch.final) return batch;
+      preview(batch.place, batch.range_km, batch.events);
+    }
+    if (done) throw Error("Incomplete search response");
+  }
 }

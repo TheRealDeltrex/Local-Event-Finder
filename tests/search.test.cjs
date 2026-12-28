@@ -197,3 +197,43 @@ for (const browser of [true,false]) {
     w.close();
   });
 }
+
+test("stream handles UTF-8 split across chunks and requires a complete response", async () => {
+  const w = load(false);
+  w.TextDecoder = TextDecoder;
+  const bytes = Buffer.from('{"events":["Köln"],"final":false}\n{"events":["Bonn"],"final":true}\n');
+  const chunks = [bytes.subarray(0,14),bytes.subarray(14)];
+  const response = {headers:{get:()=>"application/x-ndjson"},body:{getReader:() => ({
+    read:async () => ({done:!chunks.length,value:chunks.shift()})
+  })}};
+  let early;
+  const last = await w.readBatches(response, (_,__,items) => early = items[0]);
+  assert.equal(early,"Köln");
+  assert.equal(last.events[0],"Bonn");
+  await assert.rejects(w.readBatches(response,()=>{}));
+  w.close();
+});
+
+test("only complete real results persist and automatic refresh is opt-in", () => {
+  const w = load(true), place = {lat:52,lon:9,label:"Test"};
+  let calls = 0, restored;
+  const storage = w.localStorage, key = "lef_recent_v1";
+  const recent = w.recentSearch(()=>calls++, (_,__,rows)=>restored=rows);
+  recent.preview(place,5,[{title:"Early"}]);
+  recent.save(place,5,[{source:"Sample"}]);
+  assert.equal(storage.getItem(key),null);
+  recent.save(place,5,[{title:"Real"}]);
+  recent.save(place,5,[]);
+  recent.restore();
+  assert.equal(restored[0].title,"Real");
+  recent.current().time = 1;
+  Object.defineProperty(w.document,"hidden",{value:false});
+  recent.check();
+  assert.equal(calls,0);
+  w.document.getElementById("auto-refresh").click();
+  recent.check();
+  assert.equal(calls,1);
+  w.document.getElementById("clear-cache").click();
+  assert.equal(storage.getItem(key),null);
+  w.close();
+});

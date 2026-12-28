@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.therealdeltrex.localeventfinder.data.Admission
@@ -86,6 +87,15 @@ class MainActivity : ComponentActivity() {
 fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit, switch: () -> Unit) {
     val tr = LocalLanguage.current
     val state by vm.state.collectAsStateWithLifecycle()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, state.autoRefresh) {
+        if (state.autoRefresh) lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                vm.refresh(automatic = true)
+                kotlinx.coroutines.delay(60_000)
+            }
+        }
+    }
     var showMap by rememberSaveable { mutableStateOf(false) }
     var calendar by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
@@ -272,6 +282,20 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit, switch: () -> Unit
 
         Spacer(Modifier.height(12.dp))
 
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = state.autoRefresh, onCheckedChange = vm::setAuto)
+            Spacer(Modifier.width(8.dp))
+            Text(tr("Refresh every 3 hours while open"), style = MaterialTheme.typography.bodySmall)
+        }
+        state.recent?.let { last ->
+            val time = java.text.DateFormat.getDateTimeInstance(3, 3, tr.locale).format(java.util.Date(last.time))
+            Text(tr("Last update") + " · " + last.place.label + " · " + last.km + " km · " + time,
+                style = MaterialTheme.typography.bodySmall)
+            Row {
+                TextButton(enabled = !state.loading, onClick = { vm.refresh() }) { Text(tr("Refresh")) }
+                TextButton(enabled = !state.loading, onClick = vm::clearCache) { Text(tr("Clear cache")) }
+            }
+        }
         // ---- results ----
         val visible = state.visible
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

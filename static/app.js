@@ -176,6 +176,7 @@ async function toggleTag(ev, tag, btn) {
   ev.tags = newState
     ? Array.from(new Set([...(ev.tags || []), tag]))
     : (ev.tags || []).filter((t) => t !== tag);
+  recent.updateTags(ev);
   btn.classList.toggle("on", newState);
   btn.textContent = (newState ? "✓ " : "+ ") + tr(TAG_LABELS[tag] || tag);
 
@@ -193,7 +194,8 @@ async function toggleTag(ev, tag, btn) {
 }
 
 // --------------------------------------------------------------- searching
-async function search(payload) {
+async function search(payload, refreshKm) {
+  if (el("#btn-search").disabled) return;
   setStatus("Searching for events…", false, true);
   el("#expand-range").disabled = true;
   el("#btn-search").disabled = true;
@@ -201,15 +203,22 @@ async function search(payload) {
   try {
     const resp = await fetch("/api/search", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, range_km: Number(rangeEl.value) }),
+      headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
+      body: JSON.stringify({ ...payload, range_km: refreshKm ?? Number(rangeEl.value) }),
     });
-    const data = await resp.json();
+    const data = await readBatches(resp, recent.preview);
     if (!resp.ok) {
       setStatus(data.error || "Search failed.", true);
       return;
     }
+    if (!data.events?.length && recent.current()?.place.lat === data.place.lat &&
+        recent.current().place.lon === data.place.lon && recent.current().km === data.range_km) {
+      recent.restore();
+      setStatus("Refresh unavailable · showing cached results", true);
+      return;
+    }
     allEvents = data.events || [];
+    recent.save(data.place,data.range_km,allEvents);
     plan.searched(data.place, allEvents);
     tabs.searched(data.range_km, payload, allEvents);
     logEl.innerHTML = (data.log || []).map((l) => `<li>${escapeHtml(l)}</li>`).join("");
@@ -310,3 +319,11 @@ if (extendEl) {
     setStatus("Share your location or type a place to start.");
   }
 })();
+
+const recent = recentSearch((place, km) => search({lat:place.lat,lon:place.lon}, km), (place, km, events) => {
+  allEvents = events;
+  plan.preview(place);
+  tabs.searched(km, place, events);
+  render();
+});
+recent.check();

@@ -23,7 +23,13 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 
+data class RecentSearch(val place: Place, val km: Int, val events: List<Event>, val time: Long) {
+    fun due(now: Long, attempt: Long) = now - maxOf(time, attempt) >= 3 * 60 * 60 * 1000L
+}
+
 data class UiState(
+    val recent: RecentSearch? = null,
+    val autoRefresh: Boolean = false,
     val loading: Boolean = false,
     val status: String = "Share your location or type a place to start.",
     val savedOnly: Boolean = false,
@@ -90,8 +96,33 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
+    private var lastAttempt = 0L
+    fun setAuto(on: Boolean) {
+        prefs.edit().putBoolean("auto", on).apply()
+        _state.update { it.copy(autoRefresh = on) }
+    }
+
+    fun clearCache() {
+        prefs.edit().remove("recent").apply()
+        _state.update { it.copy(recent = null) }
+    }
+
+    fun refresh(automatic: Boolean = false) {
+        val state = _state.value
+        val cached = state.recent ?: return
+        val now = System.currentTimeMillis()
+        if (state.loading || (automatic && (!state.autoRefresh || state.savedOnly || !cached.due(now, lastAttempt)))) return
+        lastAttempt = now
+        runSearch(cached.km) { cached.place }
+    }
+
     init {
-        store.loadHomeLabel()?.let { label ->
+        val cached = runCatching { gson.fromJson(prefs.getString("recent", null), RecentSearch::class.java) }.getOrNull()
+        setAuto(prefs.getBoolean("auto", false))
+        if (cached != null) {
+            _state.update { it.copy(recent = cached, events = cached.events, origin = cached.place,
+                searchedKm = cached.km, rangeKm = cached.km, status = "Showing cached results") }
+        } else store.loadHomeLabel()?.let { label ->
             _state.update {
                 it.copy(status = "Last searched near ${shorten(label)}. Search again to refresh.")
             }
@@ -154,34 +185,57 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
         runSearch { geo.resolveCoords(lat, lon) }
     }
 
-    private fun runSearch(resolve: suspend () -> Place?) {
+    private fun runSearch(refreshKm: Int? = null, resolve: suspend () -> Place?) {
         if (_state.value.loading) return
         _state.update { it.copy(loading = true, status = "Searching for events…") }
+        val before = _state.value
         viewModelScope.launch {
-            val place = resolve()
-            if (place == null) {
-                _state.update {
-                    it.copy(loading = false, status = "Could not resolve that location. Try a nearby town.")
+            try {
+                val place = resolve()
+                if (place == null) {
+                    _state.update {
+                        it.copy(loading = false, status = "Could not resolve that location. Try a nearby town.")
+                    }
+                    return@launch
                 }
-                return@launch
-            }
-            val range = _state.value.rangeKm.toDouble()
-            val log = ArrayList<String>()
-            val events = scraper.runSearch(place, Sources.DEFAULTS, range, overrides, log)
-            store.saveHomeLabel(place.label)
-            val fresh = events.associateBy { it.id }
-            val saved = _state.value.favorites.map { fresh[it.id] ?: it }
-            persist(saved)
-            _state.update {
-                it.copy(
-                    loading = false,
-                    favorites = saved, savedOnly = false,
-                    events = events,
-                    searchedKm = range.toInt(),
-                    origin = place,
-                    log = log,
-                    status = "${events.size} results within ${range.toInt()} km of ${shorten(place.label)}.",
-                )
+                val range = (refreshKm ?: before.rangeKm).toDouble()
+                val log = ArrayList<String>()
+                val cached = before.recent?.takeIf { it.km == range.toInt() &&
+                    it.place.lat == place.lat && it.place.lon == place.lon }
+                val events = scraper.runSearch(place, Sources.DEFAULTS, range, overrides, log) { partial ->
+                    if (cached == null) _state.update { it.copy(events = partial, origin = place,
+                        searchedKm = range.toInt(), status = "Partial results · still searching…") }
+                }
+                if (events.isEmpty() && cached != null) {
+                    _state.update { it.copy(loading = false, origin = place, events = cached.events,
+                        searchedKm = cached.km, status = "Refresh unavailable · showing cached results") }
+                    return@launch
+                }
+                val snapshot = if (events.isEmpty()) null else RecentSearch(place, range.toInt(), events, System.currentTimeMillis())
+                if (snapshot != null) {
+                    val json = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { gson.toJson(snapshot) }
+                    prefs.edit().putString("recent", json).apply()
+                }
+                store.saveHomeLabel(place.label)
+                val fresh = events.associateBy { it.id }
+                val saved = _state.value.favorites.map { fresh[it.id] ?: it }
+                persist(saved)
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        favorites = saved, savedOnly = false, recent = snapshot ?: it.recent,
+                        events = events,
+                        searchedKm = range.toInt(),
+                        origin = place,
+                        log = log,
+                        status = "${events.size} results within ${range.toInt()} km of ${shorten(place.label)}.",
+                    )
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _state.update { it.copy(events = before.events, origin = before.origin, searchedKm = before.searchedKm,
+                    loading = false, status = "Network error while searching.") }
             }
         }
     }
@@ -196,7 +250,9 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
         }
         val saved = updated(_state.value.favorites)
         persist(saved)
-        _state.update { it.copy(events = updated(it.events), favorites = saved) }
+        val recent = _state.value.recent?.let { it.copy(events = updated(it.events)) }
+        if (recent != null) prefs.edit().putString("recent", gson.toJson(recent)).apply()
+        _state.update { it.copy(events = updated(it.events), favorites = saved, recent = recent) }
     }
 
     private fun shorten(label: String) = label.split(",").take(2).joinToString(",").trim()

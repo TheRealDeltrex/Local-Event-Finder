@@ -625,7 +625,7 @@ function cityEvents(raw, city) {
   return events;
 }
 
-async function runSearch(place, rangeKm, log) {
+async function runSearch(place, rangeKm, log, preview = () => {}) {
   const collected = new Map();
 
   // 1) scheduled events in the next year (undated listings kept too).
@@ -637,6 +637,10 @@ async function runSearch(place, rangeKm, log) {
       const evs = extractEvents(await fetchSource(buildUrl(src.url, place)), src.name);
       log.push(`${src.name}: ${evs.length} event(s) with structured data`);
       found.push(...evs);
+      const ready = found.filter(e => e.lat != null && e.lon != null && matchesDates(e,0,WINDOW_DAYS))
+        .map(e => ({...e, tags:effectiveTags(e), distance_km:Math.round(10*haversine(place.lat,place.lon,e.lat,e.lon))/10}))
+        .filter(e => e.distance_km <= rangeKm);
+      if (ready.length) preview(place,rangeKm,ready);
     } catch (e) {
       log.push(`${src.name}: live scrape unavailable in-browser (${e.message})`);
     }
@@ -852,19 +856,29 @@ function toggleTag(ev, tag, btn) {
   if (next && !wasAuto) ov.add.push(tag); else if (!next && wasAuto) ov.remove.push(tag);
   if (!ov.add.length && !ov.remove.length) delete store.overrides[ev.id]; else store.overrides[ev.id] = ov;
   store.saveOverrides();
+  recent.updateTags(ev);
   btn.classList.toggle("on", next); btn.textContent = (next ? "✓ " : "+ ") + tr(TAG_LABELS[tag]);
   render();
 }
 
-async function search(resolver) {
+async function search(resolver, refreshKm) {
+  if (el("#btn-search").disabled) return;
   setStatus("Searching for events…", false, true);
   el("#expand-range").disabled = true;
   el("#btn-search").disabled = true; el("#btn-geo").disabled = true;
   try {
     const place = await resolver();
     if (!place) { setStatus("Could not resolve that location. Try a nearby town.", true); return; }
-    const range = Number(el("#range").value), log = [];
-    allEvents = await runSearch(place, range, log);
+    const range = refreshKm ?? Number(el("#range").value), log = [];
+    const rows = await runSearch(place, range, log, recent.preview);
+    if ((!rows.length || rows.some(e => e.source === "Sample")) && recent.current()?.place.lat === place.lat &&
+        recent.current().place.lon === place.lon && recent.current().km === range) {
+      recent.restore();
+      setStatus("Refresh unavailable · showing cached results", true);
+      return;
+    }
+    allEvents = rows;
+    recent.save(place,range,rows);
     plan.searched(place, allEvents);
     tabs.searched(range, place, allEvents);
     el("#log").innerHTML = log.map((l) => `<li>${esc(l)}</li>`).join("");
@@ -920,3 +934,13 @@ if (extendEl) extendEl.addEventListener("change", () => setViewWindow(extendEl.c
 setViewWindow(14);   // default to a two-week view
 document.querySelectorAll("[data-app-version]").forEach((n) => (n.textContent = "v" + APP_VERSION));
 setStatus("Share your location or type a place to start.");
+
+const recent = recentSearch((place, km) => search(() => place, km), (place, km, events) => {
+  allEvents = events;
+  plan.preview(place);
+  tabs.searched(km, place, events);
+  render();
+});
+recent.check();
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.register("sw.js?v=" + APP_VERSION).catch(() => {});

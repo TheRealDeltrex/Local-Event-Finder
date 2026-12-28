@@ -9,6 +9,12 @@ numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0]
+
+- Show early results while slow sources and venue lookups continue.
+- Restore the most recent nonempty live search offline, with its time and location.
+- Add manual refresh, cache clearing and optional three-hour refresh while open.
+
 ## [1.5.0]
 
 - Add German and English interface selection on the website, in Flask and on Android.

@@ -147,5 +147,13 @@ const DE = {
   "Filter": "Filter",
   "by type, distance and date, or show only events or only permanent places.": "für Kategorien, Entfernung und Datum sowie getrennte Ansichten für Veranstaltungen und Ausflugsziele.",
   "Results cover": "Ergebnisse bis",
-  "Local Events Finder — web app": "Local Events Finder — Web-App"
+  "Local Events Finder — web app": "Local Events Finder — Web-App",
+  "Last update": "Letzte Aktualisierung",
+  "Showing cached results": "Gespeicherte Ergebnisse",
+  "Refresh": "Aktualisieren",
+  "Clear cache": "Cache leeren",
+  "Refresh every 3 hours while open": "Bei geöffneter App alle 3 Stunden aktualisieren",
+  "Partial results · still searching…": "Erste Ergebnisse · Suche läuft…",
+  "Not saved offline": "Nicht offline gespeichert",
+  "Refresh unavailable · showing cached results": "Aktualisierung nicht möglich · gespeicherte Ergebnisse"
 };

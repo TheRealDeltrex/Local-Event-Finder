@@ -57,6 +57,13 @@ class SearchTest {
         assertEquals("2030-04-05", rows.last().end)
     }
 
+    @Test fun refreshInterval() {
+        val recent = RecentSearch(Place(52.0, 9.0, "Test"), 10, listOf(event), 1000)
+        assertFalse(recent.due(1001, 0))
+        assertTrue(recent.due(10_801_000, 0))
+        assertFalse(recent.due(10_801_000, 10_800_000))
+    }
+
     @Test fun planner() {
         val festival = event.copy(title = "Jazz, Brass; Live", start = "2030-12-30", end = "2030-12-31")
         val file = checkNotNull(festival.calendarFile())

@@ -42,6 +42,17 @@ Licensed GPL-3.0; what changed in each release is in the [changelog](CHANGELOG.m
 No accounts or API keys are needed. Tags stay on your device. Location searches
 contact mapping services and event sites. The browser version also uses a public proxy.
 
+## Results and refresh
+
+Early results appear as sources finish. The final list applies the complete
+deduplication and distance checks. The last nonempty live result set, including
+its origin and timestamp, is stored on the device. Clear cache removes that
+snapshot without deleting favorites. Refresh checks the same area again.
+Automatic refresh is optional and runs after three hours while the app is visible.
+The GitHub Pages app also stores its interface after the first online visit.
+Offline use of Flask requires the local server. Map tiles and new searches need
+a connection. Sample listings never replace a saved search.
+
 ## Language and regional coverage
 
 Use **Deutsch** or **English** to switch languages. The interface starts in the
