@@ -7,6 +7,7 @@ import com.therealdeltrex.localeventfinder.data.Admission
 import com.therealdeltrex.localeventfinder.data.matchesPrice
 import com.therealdeltrex.localeventfinder.data.matchesDates
 import com.therealdeltrex.localeventfinder.data.Event
+import com.therealdeltrex.localeventfinder.data.Filters
 import com.therealdeltrex.localeventfinder.data.Geo
 import com.therealdeltrex.localeventfinder.data.Place
 import com.therealdeltrex.localeventfinder.data.Scraper
