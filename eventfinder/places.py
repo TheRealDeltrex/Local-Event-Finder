@@ -165,7 +165,7 @@ def nearby_localities(lat: float, lon: float, radius_km: float, limit: int = 8) 
     return names[:limit]
 
 
-def fetch_places(lat: float, lon: float, radius_km: float, limit: int = 120) -> list[Event]:
+def fetch_places(lat: float, lon: float, radius_km: float, limit: int = 120, log=None) -> list[Event]:
     """Return named permanent places within radius.
 
     The public Overpass servers are individually slow and unreliable, so we
@@ -175,6 +175,8 @@ def fetch_places(lat: float, lon: float, radius_km: float, limit: int = 120) -> 
     radius_m = int(radius_km * 1000)
     elements = run_overpass(build_query(lat, lon, radius_m))
     if elements is None:
+        if log is not None:
+            log.append("OpenStreetMap unavailable")
         return []
 
     seen: set[str] = set()

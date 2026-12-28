@@ -51,7 +51,7 @@ def deduplicate(events, parse_start, manual):
     output = []
     for event in events:
         start = parse_start(event.start)
-        title = normalized(event.title)
+        title = normalized(event.title.replace("&", " and ").replace("ß", "ss"))
         if not title or not start or event.permanent:
             output.append(event)
             continue

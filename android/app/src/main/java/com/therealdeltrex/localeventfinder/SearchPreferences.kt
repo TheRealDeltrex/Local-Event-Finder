@@ -1,6 +1,7 @@
 package com.therealdeltrex.localeventfinder
 
 import android.Manifest
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -49,6 +50,37 @@ internal fun SearchPreferences(state: UiState, vm: EventsViewModel, setName: (St
             runCatching { sendAlert(context, tr("New matches"), state.notification) }
             vm.notified()
         }
+    }
+    var calendarsOpen by rememberSaveable { mutableStateOf(false) }
+    var url by remember { mutableStateOf("") }
+    TextButton(onClick = { calendarsOpen = !calendarsOpen }) { Text(tr("Calendar subscriptions")) }
+    if (calendarsOpen) {
+        Text(tr("Public HTTPS calendars only. Venue addresses may be sent to OpenStreetMap."))
+        OutlinedTextField(value = url, onValueChange = { url = it.trim() },
+            label = { Text(tr("Calendar URL")) }, singleLine = true)
+        TextButton(onClick = {
+            val parsed = url.toHttpUrlOrNull()
+            if (parsed == null || !parsed.isHttps || parsed.username.isNotEmpty() || parsed.password.isNotEmpty()
+                || state.feeds.size >= 5 || url in state.feeds) {
+                Toast.makeText(context, tr("Enter a new HTTPS URL (maximum five)"), Toast.LENGTH_SHORT).show()
+            } else {
+                vm.setFeeds(state.feeds + url)
+                url = ""
+            }
+        }) { Text(tr("Subscribe")) }
+        state.feeds.forEachIndexed { index, feed ->
+            TextButton(onClick = { vm.setFeeds(state.feeds - feed) }) {
+                Text("ICS " + (index+1) + " · " + feed.toHttpUrlOrNull()?.host + " · " + tr("Remove"))
+            }
+        }
+    }
+    TextButton(enabled = !state.loading, onClick = vm::demo) { Text(tr("Try sample events")) }
+    var details by rememberSaveable { mutableStateOf(false) }
+    val failed = state.log.filter { "unavailable" in it || "could not fetch" in it }
+    if (failed.isNotEmpty()) Text(tr("Unavailable sources") + " · " + failed.joinToString { it.substringBefore(":") })
+    if (state.log.isNotEmpty()) {
+        TextButton(onClick = { details = !details }) { Text(tr("Search details & sources")) }
+        if (details) Text(state.log.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
     }
     TextButton(onClick = { expanded = !expanded }) {
         Text(tr("Saved searches") + " (" + state.rules.size + ") " + if (expanded) "▴" else "▾")

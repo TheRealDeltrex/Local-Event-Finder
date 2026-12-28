@@ -40,6 +40,20 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
         }
     }
 
+    private val feedClient = client.newBuilder().followRedirects(false).build()
+
+    private suspend fun subscription(url: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder().url(url).build()
+            if (!request.url.isHttps) return@withContext null
+            feedClient.newCall(request).execute().use { response ->
+                val body = response.body
+                if (!response.isSuccessful || body == null || body.source().request(1000001L)) null
+                else body.string().takeIf { "BEGIN:VCALENDAR" in it }
+            }
+        } catch (_: Exception) { null }
+    }
+
     // ---- AllEvents city-slug resolution ---------------------------------
     private fun stripDiacritics(s: String): String =
         java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKD)
@@ -249,6 +263,7 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
         log: MutableList<String>,
         windowDays: Long = 365,
         includePlaces: Boolean = true,
+        feeds: List<String> = emptyList(),
         preview: (List<Event>) -> Unit = {},
     ): List<Event> {
         val enabled = sources.filter { it.enabled }
@@ -293,6 +308,16 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
             log.add(feed.city + ": " + items.size)
             for (ev in items) collected.putIfAbsent(ev.id, ev)
         }
+        feeds.take(5).forEachIndexed { index, url ->
+            val name = "ICS " + (index + 1)
+            val raw = subscription(url)
+            if (raw == null) log.add("$name: calendar unavailable")
+            else {
+                val items = cityEvents(raw, name)
+                log.add("$name: " + items.size)
+                for (event in items) collected.putIfAbsent(event.id, event)
+            }
+        }
         val municipalQueries = mutableMapOf<String, Place?>()
         val now = ZonedDateTime.now()
         val nearby = ArrayList<Event>()
@@ -305,7 +330,7 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
             if (ev.lat == null || ev.lon == null) {
                 val query = ev.address.ifEmpty { ev.locality }
                 if (query.isEmpty()) continue
-                val loc = if (calendars.any { it.city == ev.source } && !geo.cached(query)) {
+                val loc = if ((ev.source.startsWith("ICS ") || calendars.any { it.city == ev.source }) && !geo.cached(query)) {
                     if (query !in municipalQueries) {
                         if (municipalQueries.size >= 12) continue
                         municipalQueries[query] = geo.geocode(query)
@@ -331,7 +356,7 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
             if (results.isNotEmpty()) preview(results.toList())
             val existing = results.map { it.id }.toHashSet()
             var added = 0
-            for (ev in places.fetch(place.lat, place.lon, rangeKm)) {
+            for (ev in places.fetch(place.lat, place.lon, rangeKm, log = log)) {
                 if (ev.id in existing) continue
                 val d = Geo.haversineKm(place.lat, place.lon, ev.lat!!, ev.lon!!)
                 ev.distanceKm = Math.round(d * 10) / 10.0

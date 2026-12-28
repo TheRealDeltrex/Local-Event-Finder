@@ -11,6 +11,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SearchTest {
+    @Test fun seriesAcrossDstAndMonthly() {
+        val raw = checkNotNull(javaClass.getResourceAsStream("/series.ics")).bufferedReader().use { it.readText() }
+        val events = cityEvents(raw, "ICS 1")
+        assertEquals(listOf("2024-03-24T09:00:00Z", "2024-03-31T08:00:00Z",
+            "2024-01-05", "2024-02-02"), events.map { it.start })
+        assertEquals("2024-03-31T09:00:00Z", events[1].end)
+        assertEquals("2024-02-02", events.last().end)
+    }
+
     private val event = Event("1", "Concert", "", "", distanceKm = 2.0)
 
     @Test fun nestedListingsAndPrices() {

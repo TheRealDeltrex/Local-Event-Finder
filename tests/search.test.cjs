@@ -282,3 +282,50 @@ for (const browser of [true, false]) {
     } finally { w.close(); }
   });
 }
+
+test("Pages preserves recurring wall times across DST and skips exclusions", () => {
+  const w = load(true);
+  try {
+    const rows = w.cityEvents(read("tests/fixtures/series.ics"), "ICS 1");
+    assert.deepEqual(Array.from(rows, e => e.start), [
+      "2024-03-24T09:00:00.000Z","2024-03-31T08:00:00.000Z","2024-01-05","2024-02-02"]);
+    assert.equal(rows[3].end, "2024-02-02");
+  } finally { w.close(); }
+});
+
+for (const browser of [true,false]) {
+  test((browser ? "Pages" : "Flask")+" explicit demo and public subscriptions", () => {
+    const w = load(browser);
+    try {
+      const get = id => w.document.getElementById(id);
+      get("demo").click();
+      assert.match(get("results").textContent, /Demo · Jazz/);
+      assert.equal(w.localStorage.getItem("lef_recent_v1"), null);
+      for (const url of ["http://localhost", "https://example.org/a.ics","https://example.org/a.ics"]) {
+        get("feed-url").value = url;
+        get("subscribe").click();
+      }
+      assert.equal(get("feeds").children.length, 1);
+      get("feeds").querySelector("button").click();
+      assert.equal(get("feeds").children.length, 0);
+      w.reportSources(["ICS 1: calendar unavailable"]);
+      assert.match(get("source-report").textContent, /ICS 1/);
+    } finally { w.close(); }
+  });
+}
+
+test("recent areas are capped, selectable offline and cleared together", () => {
+  const w = load(true);
+  try {
+    let label;
+    const cache = w.recentSearch(()=>assert.fail(), place => label = place.label);
+    for (let lat=1;lat<=4;lat++) cache.save({lat,lon:9,label:"Town "+lat},10,[{id:"1"}]);
+    const areas = w.document.getElementById("recent-areas");
+    assert.equal(areas.children.length,2);
+    areas.firstChild.click();
+    assert.equal(label,"Town 3");
+    w.document.getElementById("clear-cache").click();
+    assert.equal(areas.children.length,0);
+    assert.equal(w.localStorage.getItem("lef_other_areas"),null);
+  } finally { w.close(); }
+});

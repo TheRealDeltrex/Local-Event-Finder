@@ -344,6 +344,7 @@ def search_batches(
     window_days: int = 365,
     include_places: bool = True,
     previews: bool = False,
+    calendars: Iterable[str] = (),
 ) -> Iterable[tuple[bool, list[Event]]]:
     """Find things to do within ``range_km``: scheduled events happening in the
     next ``window_days`` days (plus undated/recurring listings), and permanent
@@ -393,6 +394,15 @@ def search_batches(
             collected.setdefault(ev.id, ev)
 
     results: list[Event] = []
+    for index, raw in enumerate(calendars, 1):
+        name = f"ICS {index}"
+        if "BEGIN:VCALENDAR" not in raw:
+            log.append(name + ": calendar unavailable")
+            continue
+        items = municipal.parse_city(raw, name)
+        log.append(f"{name}: {len(items)}")
+        for ev in items:
+            collected.setdefault(ev.id, ev)
     municipal_queries = {}
     dropped_old = 0
     for ev in collected.values():
@@ -404,7 +414,7 @@ def search_batches(
             query = ev.address or ev.locality
             if not query:
                 continue
-            if ev.source in {r[0] for r in municipal.CALENDARS} and query.lower() not in geocode_cache:
+            if (ev.source.startswith("ICS ") or ev.source in {r[0] for r in municipal.CALENDARS}) and query.lower() not in geocode_cache:
                 if query not in municipal_queries:
                     if len(municipal_queries) >= 12:
                         continue
@@ -436,7 +446,7 @@ def search_batches(
     if include_places:
         if previews and results:
             yield False, list(results)
-        places = fetch_places(origin_lat, origin_lon, range_km)
+        places = fetch_places(origin_lat, origin_lon, range_km, log=log)
         added = 0
         seen_ids = {e.id for e in results}
         for ev in places:

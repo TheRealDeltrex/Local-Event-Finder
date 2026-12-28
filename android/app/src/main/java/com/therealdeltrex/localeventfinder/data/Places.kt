@@ -178,8 +178,11 @@ class Places(client: OkHttpClient) {
         return names.take(limit)
     }
 
-    suspend fun fetch(lat: Double, lon: Double, radiusKm: Double, limit: Int = 120): List<Event> {
-        val elements = race(query(lat, lon, (radiusKm * 1000).toInt())) ?: return emptyList()
+    suspend fun fetch(lat: Double, lon: Double, radiusKm: Double, limit: Int = 120, log: MutableList<String>? = null): List<Event> {
+        val elements = race(query(lat, lon, (radiusKm * 1000).toInt())) ?: run {
+            log?.add("OpenStreetMap unavailable")
+            return emptyList()
+        }
 
         val seen = HashSet<String>()
         val out = ArrayList<Event>()
