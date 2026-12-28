@@ -9,6 +9,12 @@ numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0]
+
+- Explore results on a map, group nearby markers and search around the map center.
+- Save favorite events and places on this device and export scheduled events as .ics.
+- Jump to today, tomorrow, this weekend or the next seven days.
+
 ## [1.3.0]
 
 - Search Eventbrite and StayHappening alongside Meetup and AllEvents.

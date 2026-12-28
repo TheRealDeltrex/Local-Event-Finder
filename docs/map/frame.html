@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local Events Finder</title>
+<link rel="stylesheet" href="leaflet.css">
+<style>
+body { margin:0 }
+#map { height:100vh; background:#243345 }
+.pin { display:grid;place-items:center;border:2px solid white;border-radius:50%;box-shadow:0 2px 6px #0008;color:white;font:bold 14px sans-serif;text-shadow:0 1px 3px #000 }
+.leaflet-popup-content a { display:block; padding:5px 0 }
+#notice {position:absolute;z-index:1100;top:8px;left:54px;background:white;padding:5px;font:13px sans-serif}
+</style></head>
+<body><div id="map"></div><div id="notice" hidden></div>
+<script src="leaflet.js"></script><script src="frame.js"></script></body></html>

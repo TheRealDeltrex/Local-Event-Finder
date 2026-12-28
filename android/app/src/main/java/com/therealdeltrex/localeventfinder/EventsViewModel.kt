@@ -26,6 +26,8 @@ import java.util.concurrent.TimeUnit
 data class UiState(
     val loading: Boolean = false,
     val status: String = "Share your location or type a place to start.",
+    val savedOnly: Boolean = false,
+    val favorites: List<Event> = emptyList(),
     val events: List<Event> = emptyList(),
     val rangeKm: Int = 40,
     val dayMin: Int = 0,           // date-window start (days from today)
@@ -43,7 +45,7 @@ data class UiState(
 
     /** Events after live type + kid friendly + distance + date + events/places filtering. */
     val visible: List<Event>
-        get() = events.filter { ev ->
+        get() = if (savedOnly) favorites.filter { it.permanent == showPermanent } else events.filter { ev ->
             val within = (ev.distanceKm ?: Double.MAX_VALUE) <= rangeKm
             val typeOk = ev.type !in hiddenTypes
             val kidsOk = !onlyKids || Tagging.TAG_KIDS in ev.tags
@@ -64,8 +66,27 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
     private val store = TagStore(app)
     private val overrides: MutableMap<String, TagOverride> = store.loadOverrides()
 
+    private val prefs = app.getSharedPreferences("planner", 0)
+    private val gson = com.google.gson.Gson()
+    private fun loadFavorites() = runCatching {
+        gson.fromJson(prefs.getString("saved", "[]"), Array<Event>::class.java).toList()
+    }.getOrDefault(emptyList())
+
+    private fun persist(events: List<Event>) {
+        prefs.edit().putString("saved", gson.toJson(events)).apply()
+    }
+
+    fun showSaved(on: Boolean) = _state.update { it.copy(savedOnly = on) }
+
+    fun toggleFavorite(ev: Event) {
+        val old = _state.value.favorites
+        val next = if (old.any { it.id == ev.id }) old.filterNot { it.id == ev.id } else old + ev
+        persist(next)
+        _state.update { it.copy(favorites = next) }
+    }
+
     private val _state = MutableStateFlow(
-        UiState(rangeKm = store.loadRangeKm(), hiddenTypes = store.loadHiddenTypes())
+        UiState(favorites = loadFavorites(), rangeKm = store.loadRangeKm(), hiddenTypes = store.loadHiddenTypes())
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -148,9 +169,13 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
             val log = ArrayList<String>()
             val events = scraper.runSearch(place, Sources.DEFAULTS, range, overrides, log)
             store.saveHomeLabel(place.label)
+            val fresh = events.associateBy { it.id }
+            val saved = _state.value.favorites.map { fresh[it.id] ?: it }
+            persist(saved)
             _state.update {
                 it.copy(
                     loading = false,
+                    favorites = saved, savedOnly = false,
                     events = events,
                     searchedKm = range.toInt(),
                     origin = place,
@@ -166,16 +191,12 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
         val wasAuto = tag in event.autoTags
         val newState = !currentlyOn
         store.toggle(overrides, event.id, tag, newState, wasAuto)
-        // rebuild the event list with the updated tag set
-        _state.update { st ->
-            val updated = st.events.map { ev ->
-                if (ev.id != event.id) ev
-                else ev.also {
-                    it.tags = if (newState) it.tags + tag else it.tags - tag
-                }
-            }
-            st.copy(events = updated)
+        fun updated(events: List<Event>) = events.map {
+            if (it.id != event.id) it else it.copy(tags = if (newState) it.tags + tag else it.tags - tag)
         }
+        val saved = updated(_state.value.favorites)
+        persist(saved)
+        _state.update { it.copy(events = updated(it.events), favorites = saved) }
     }
 
     private fun shorten(label: String) = label.split(",").take(2).joinToString(",").trim()

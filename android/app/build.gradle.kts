@@ -24,6 +24,7 @@ val appVersionCode = appVersion.split(".").map { it.toInt() }
 android {
     namespace = "com.therealdeltrex.localeventfinder"
     compileSdk = 34
+    sourceSets.getByName("main").assets.srcDir("../../docs/map")
     sourceSets.getByName("test").resources.srcDir("../../tests/fixtures")
 
     defaultConfig {
@@ -83,6 +84,7 @@ base {
 }
 
 dependencies {
+    implementation("com.google.code.gson:gson:2.11.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     implementation("androidx.core:core-ktx:1.13.1")

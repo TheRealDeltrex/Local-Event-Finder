@@ -45,6 +45,12 @@
           </select>
         </label>
         <label>When: <strong id="date-label">next 2 weeks</strong></label>
+        <div class="plan-actions">
+          <button type="button" class="tag-btn" data-period="today">Today</button>
+          <button type="button" class="tag-btn" data-period="tomorrow">Tomorrow</button>
+          <button type="button" class="tag-btn" data-period="weekend">This weekend</button>
+          <button type="button" class="tag-btn" data-period="week">Next 7 days</button>
+        </div>
         <div class="dual" id="date-dual">
           <div class="dual-track"></div>
           <div class="dual-fill" id="date-fill"></div>
@@ -83,6 +89,15 @@
       </p>
     </section>
 
+    <div class="plan-actions panel">
+      <label class="chip-toggle"><input type="checkbox" id="saved-only"/><span>★ Favorites (<b id="saved-count">0</b>)</span></label>
+      <label class="chip-toggle"><input type="checkbox" id="show-map"/><span>Map</span></label>
+      <small id="saved-note" hidden>Saved listings for this tab, across searches. Filters are paused. Distances are from the original search.</small>
+    </div>
+    <div id="map-panel" hidden>
+      <iframe id="map-frame" title="Results map" data-url="map/frame.html"></iframe>
+      <button type="button" class="btn ghost" id="search-here">Search around map center</button>
+    </div>
     <section id="results" role="tabpanel" aria-labelledby="events-tab" tabindex="0" class="results" aria-live="polite"></section>
 
     <details class="panel log-panel">

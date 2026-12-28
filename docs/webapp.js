@@ -634,6 +634,7 @@ async function runSearch(place, rangeKm, log) {
 // ---- UI -------------------------------------------------------------------
 const el = (s) => document.querySelector(s);
 let allEvents = [];
+const plan = planner(render, (lat, lon) => search(() => resolveCoords(lat, lon)));
 const tabs = setupResults(render, place => search(() => place));
 
 function setStatus(msg, isError = false, busy = false) {
@@ -712,7 +713,7 @@ function inDateRange(ev) {
 function render() {
   const filters = activeFilters(), maxR = Number(el("#range").value), box = el("#results");
   box.innerHTML = "";
-  const shown = allEvents.filter((ev) => {
+  const filtered = allEvents.filter((ev) => {
     if (ev.distance_km != null && ev.distance_km > maxR) return false;
     if (!inDateRange(ev)) return false;
     if (!tabs.accepts(ev) || !matchesPrice(ev, filters.price)) return false;
@@ -720,7 +721,12 @@ function render() {
     if (filters.onlyKids && !ev.tags.includes("kids")) return false;
     return true;
   });
-  if (!allEvents.length) return;
+  const shown = plan.results(filtered, tabs);
+  if (!shown.length && el("#saved-only").checked) {
+    el("#results").innerHTML = '<p class="empty">No favorites in this tab yet.</p>';
+    return;
+  }
+  if (!shown.length && !allEvents.length) return;
   if (!shown.length) { box.innerHTML = '<p class="empty">Nothing matches these filters. Widen the distance or date range, or turn on more types.</p>'; return; }
   for (const ev of shown) {
     const card = document.createElement("article"); card.className = "card event";
@@ -736,6 +742,7 @@ function render() {
         <a class="event-dist" target="_blank" rel="noopener" title="Open in Google Maps" href="${esc(mapsUrl(ev))}">${ev.distance_km} km${ev.direction ? " " + esc(ev.direction) : ""}</a>${ev.locality ? `<span>· ${esc(ev.locality)}</span>` : ""}</p>
       ${descText ? `<p class="event-desc">${esc(descText)}</p>` : ""}
     </div><div class="event-tags"><span class="type-tag">${esc(type.label)}</span></div>`;
+    plan.actions(card.querySelector(".event-main"), ev);
     showTickets(card.querySelector(".event-main"), ev);
     const tagWrap = card.querySelector(".event-tags");
     for (const tag of TAGS) {
@@ -770,6 +777,7 @@ async function search(resolver) {
     if (!place) { setStatus("Could not resolve that location. Try a nearby town.", true); return; }
     const range = Number(el("#range").value), log = [];
     allEvents = await runSearch(place, range, log);
+    plan.searched(place, allEvents);
     tabs.searched(range, place, allEvents);
     el("#log").innerHTML = log.map((l) => `<li>${esc(l)}</li>`).join("");
     const near = place.label.split(",").slice(0, 2).join(",");
