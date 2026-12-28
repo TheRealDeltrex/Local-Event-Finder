@@ -155,5 +155,20 @@ const DE = {
   "Refresh every 3 hours while open": "Bei geöffneter App alle 3 Stunden aktualisieren",
   "Partial results · still searching…": "Erste Ergebnisse · Suche läuft…",
   "Not saved offline": "Nicht offline gespeichert",
-  "Refresh unavailable · showing cached results": "Aktualisierung nicht möglich · gespeicherte Ergebnisse"
+  "Refresh unavailable · showing cached results": "Aktualisierung nicht möglich · gespeicherte Ergebnisse",
+  "New matches": "Neue Treffer",
+  "Search saved": "Suche gespeichert",
+  "Saved searches": "Gespeicherte Suchen",
+  "Run this search first": "Führe diese Suche zuerst aus.",
+  "Search name (optional)": "Name der Suche (optional)",
+  "Save search": "Suche speichern",
+  "In-app alerts only": "Hinweise nur in der App",
+  "Alerts on": "Hinweise an",
+  "Alerts off": "Hinweise aus",
+  "Remove": "Entfernen",
+  "Could not save search": "Suche konnte nicht gespeichert werden.",
+  "Show favorite categories first": "Lieblingskategorien zuerst",
+  "Based on your favorites": "Passend zu deinen Favoriten",
+  "Save listings to personalize the order.": "Merke dir Einträge für persönliche Empfehlungen.",
+  "Alerts check new matches when this area refreshes. Dates are relative to today.": "Hinweise melden neue Treffer, wenn dieser Umkreis aktualisiert wird. Datumsfilter gelten relativ zu heute."
 };

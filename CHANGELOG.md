@@ -9,6 +9,12 @@ numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0]
+
+- Save and rerun searches with their original area, tab and filters.
+- Enable new-match alerts per saved search. System notifications are optional.
+- Prioritize favorite categories locally without removing other matches.
+
 ## [1.6.0]
 
 - Show early results while slow sources and venue lookups continue.

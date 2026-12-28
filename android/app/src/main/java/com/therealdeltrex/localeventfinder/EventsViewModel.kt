@@ -27,7 +27,40 @@ data class RecentSearch(val place: Place, val km: Int, val events: List<Event>, 
     fun due(now: Long, attempt: Long) = now - maxOf(time, attempt) >= 3 * 60 * 60 * 1000L
 }
 
+data class SavedSearch(
+    val id: String,
+    val name: String,
+    val place: Place,
+    val km: Int,
+    val hidden: Set<String>,
+    val kids: Boolean,
+    val permanent: Boolean,
+    val price: Admission,
+    val from: Int,
+    val to: Int,
+    val span: Int,
+    val alerts: Boolean = false,
+    val seen: List<String> = emptyList(),
+) {
+    fun applyTo(state: UiState) = state.copy(
+        rangeKm = km, hiddenTypes = hidden, onlyKids = kids, showPermanent = permanent,
+        admission = price, dayMin = from, dayMax = to, viewWindowDays = span, savedOnly = false,
+    )
+
+    fun check(result: RecentSearch): Pair<SavedSearch, List<Event>> {
+        if (place.lat != result.place.lat || place.lon != result.place.lon || result.km < km)
+            return this to emptyList()
+        val known = seen.toMutableSet()
+        val fresh = applyTo(UiState(events = result.events)).visible.filter { known.add(it.id) }
+        return copy(seen = known.toList().takeLast(3000)) to if (alerts) fresh else emptyList()
+    }
+}
+
 data class UiState(
+    val rules: List<SavedSearch> = emptyList(),
+    val personalized: Boolean = false,
+    val notice: String = "",
+    val notification: String = "",
     val recent: RecentSearch? = null,
     val autoRefresh: Boolean = false,
     val loading: Boolean = false,
@@ -51,12 +84,18 @@ data class UiState(
 
     /** Events after live type + kid friendly + distance + date + events/places filtering. */
     val visible: List<Event>
-        get() = if (savedOnly) favorites.filter { it.permanent == showPermanent } else events.filter { ev ->
-            val within = (ev.distanceKm ?: Double.MAX_VALUE) <= rangeKm
-            val typeOk = ev.type !in hiddenTypes
-            val kidsOk = !onlyKids || Tagging.TAG_KIDS in ev.tags
-            val kindOk = ev.permanent == showPermanent
-            within && typeOk && kidsOk && kindOk && ev.matchesPrice(admission) && ev.matchesDates(dayMin, dayMax)
+        get() {
+            if (savedOnly) return favorites.filter { it.permanent == showPermanent }
+            val rows = events.filter { ev ->
+                val within = (ev.distanceKm ?: Double.MAX_VALUE) <= rangeKm
+                val typeOk = ev.type !in hiddenTypes
+                val kidsOk = !onlyKids || Tagging.TAG_KIDS in ev.tags
+                val kindOk = ev.permanent == showPermanent
+                within && typeOk && kidsOk && kindOk && ev.matchesPrice(admission) && ev.matchesDates(dayMin, dayMax)
+            }
+            if (!personalized) return rows
+            val counts = favorites.filter { it.type != Tagging.TYPE_UNKNOWN }.groupingBy { it.type }.eachCount()
+            return rows.sortedByDescending { counts[it.type] ?: 0 }
         }
 }
 
@@ -91,8 +130,61 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(favorites = next) }
     }
 
+    private fun loadRules() = runCatching {
+        gson.fromJson(prefs.getString("rules", "[]"), Array<SavedSearch>::class.java).toList()
+    }.getOrDefault(emptyList())
+
+    private fun saveRules(rules: List<SavedSearch>) {
+        prefs.edit().putString("rules", gson.toJson(rules)).apply()
+        _state.update { it.copy(rules = rules) }
+    }
+
+    fun saveSearch(name: String): Boolean {
+        val s = _state.value
+        val last = s.recent
+        if (last == null || s.savedOnly || s.loading || last.km < s.rangeKm ||
+            last.place != s.origin || s.events.isEmpty()) return false
+        val rule = SavedSearch(java.util.UUID.randomUUID().toString(), name.ifBlank { shorten(last.place.label) },
+            last.place, s.rangeKm, s.hiddenTypes, s.onlyKids, s.showPermanent, s.admission,
+            s.dayMin, s.dayMax, s.viewWindowDays)
+        saveRules(s.rules + rule.check(last).first)
+        return true
+    }
+
+    fun removeRule(rule: SavedSearch) = saveRules(_state.value.rules.filterNot { it.id == rule.id })
+    fun toggleAlerts(rule: SavedSearch) = saveRules(_state.value.rules.map {
+        if (it.id == rule.id) it.copy(alerts = !it.alerts) else it
+    })
+
+    fun runRule(rule: SavedSearch) {
+        if (_state.value.loading) return
+        _state.update { rule.applyTo(it) }
+        store.saveRangeKm(rule.km)
+        store.saveHiddenTypes(rule.hidden)
+        runSearch(rule.km) { rule.place }
+    }
+
+    fun personalize(on: Boolean) {
+        prefs.edit().putBoolean("rank", on).apply()
+        _state.update { it.copy(personalized = on) }
+    }
+
+    private fun checkAlerts(snapshot: RecentSearch) {
+        val messages = mutableListOf<String>()
+        val rules = _state.value.rules.map { rule ->
+            val (next, fresh) = rule.check(snapshot)
+            if (fresh.isNotEmpty()) messages.add(rule.name + " (" + fresh.size + ") · " + fresh.first().title)
+            next
+        }
+        if (rules.isNotEmpty()) saveRules(rules)
+        val message = messages.joinToString(" / ")
+        _state.update { it.copy(notice = message, notification = message) }
+    }
+
+    fun notified() = _state.update { it.copy(notification = "") }
+
     private val _state = MutableStateFlow(
-        UiState(favorites = loadFavorites(), rangeKm = store.loadRangeKm(), hiddenTypes = store.loadHiddenTypes())
+        UiState(rules = loadRules(), personalized = prefs.getBoolean("rank", false), favorites = loadFavorites(), rangeKm = store.loadRangeKm(), hiddenTypes = store.loadHiddenTypes())
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -215,6 +307,7 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
                 if (snapshot != null) {
                     val json = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { gson.toJson(snapshot) }
                     prefs.edit().putString("recent", json).apply()
+                    checkAlerts(snapshot)
                 }
                 store.saveHomeLabel(place.label)
                 val fresh = events.associateBy { it.id }

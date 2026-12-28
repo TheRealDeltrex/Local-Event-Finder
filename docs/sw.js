@@ -1,7 +1,7 @@
 // Cache only this application's static shell. Never intercept API calls or tiles.
 const version = new URL(self.location.href).searchParams.get("v");
 const prefix = "lef-shell-", name = prefix + version;
-const shell = ["./", "index.html", "app.html", "webapp.css", "webapp.js", "search-ui.js",
+const shell = ["./", "index.html", "app.html", "webapp.css", "webapp.js", "search-ui.js", "personal.js",
   "version.js", "i18n/de.js", "i18n/language.js", "map/frame.html", "map/frame.js",
   "map/leaflet.js", "map/leaflet.css", "logo.png", "favicon.png"];
 const urls = new Set(shell.map(path => new URL(path, self.registration.scope).href));

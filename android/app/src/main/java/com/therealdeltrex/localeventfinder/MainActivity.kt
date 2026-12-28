@@ -296,6 +296,7 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit, switch: () -> Unit
                 TextButton(enabled = !state.loading, onClick = vm::clearCache) { Text(tr("Clear cache")) }
             }
         }
+        SearchPreferences(state, vm) { locName = it }
         // ---- results ----
         val visible = state.visible
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -318,6 +319,11 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit, switch: () -> Unit
             modifier = Modifier.heightIn(max = 4000.dp),
         ) {
             items(visible, key = { it.id }) { ev ->
+                if (state.personalized && !state.savedOnly && ev.type != Tagging.TYPE_UNKNOWN &&
+                    state.favorites.none { it.id == ev.id } && state.favorites.any { it.type == ev.type }) {
+                    Text(tr("Based on your favorites"), color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 EventCard(ev, state.favorites.any { it.id == ev.id }, { vm.toggleFavorite(ev) }, {
                     calendar = it
                     saveCalendar.launch("event.ics")

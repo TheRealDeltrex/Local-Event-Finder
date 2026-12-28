@@ -237,3 +237,48 @@ test("only complete real results persist and automatic refresh is opt-in", () =>
   assert.equal(storage.getItem(key),null);
   w.close();
 });
+
+for (const browser of [true, false]) {
+  test((browser ? "Pages" : "Flask") + " saved searches, alerts and recommendations", async () => {
+    const w = load(browser);
+    try {
+      const get = id => w.document.getElementById(id);
+      const place = { label: "Test", city: "Test", lat: 52, lon: 9 };
+      const concert = { id: "1", title: "Concert", type: "music", distance_km: 1, tags: [] };
+      const rows = [concert];
+      w.runSearch = () => rows.slice();
+      w.fetch = async (_, options) => ({
+        ok: true, json: () => ({ events: rows.slice(), place, range_km: JSON.parse(options.body).range_km })
+      });
+      const run = () => w.search(browser ? () => place : place);
+      get("range").value = 5;
+      await run();
+      get("search-name").value = "Nearby";
+      get("save-search").click();
+      const rule = JSON.parse(w.localStorage.getItem("lef_rules_v1"))[0];
+      assert.deepEqual(rule.seen, ["1"]);
+      assert.equal(rule.alert, false);
+      get("rules").querySelectorAll("button")[1].click();
+      assert.match(get("alerts").textContent, /In-app/);
+      rows.push({...concert, id:"2", title:"Encore"});
+      rows.push({...concert, id:"3", title:"Gallery", permanent:true});
+      await run();
+      assert.match(get("alerts").textContent, /Nearby.*[(]1[)].*Encore/);
+      await run();
+      assert.equal(get("alerts").textContent, "");
+      assert.equal(w.matchingArea(rule, {place:{...place, lat:53}, km:5}), false);
+      assert.equal(w.matchingArea(rule, {place, km:2}), false);
+      get("range").value = 10;
+      get("places-tab").click();
+      get("rules").querySelector("button").click();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(get("range").value, "5");
+      assert.match(get("results").textContent, /Encore/);
+      const other = { type: "theatre" };
+      const ordered = w.favoriteOrder([other, concert, rows[1]], [concert]);
+      assert.deepEqual(Array.from(ordered), [concert, rows[1], other]);
+      get("rules").querySelectorAll("button")[2].click();
+      assert.equal(get("rules").children.length, 0);
+    } finally { w.close(); }
+  });
+}
