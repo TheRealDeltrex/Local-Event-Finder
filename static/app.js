@@ -11,7 +11,6 @@ const statusEl = el("#status");
 const resultsEl = el("#results");
 const rangeEl = el("#range");
 const rangeVal = el("#range-val");
-const logEl = el("#log");
 const dayMinEl = el("#day-min");
 const dayMaxEl = el("#day-max");
 const dateFillEl = el("#date-fill");
@@ -204,13 +203,14 @@ async function search(payload, refreshKm) {
     const resp = await fetch("/api/search", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
-      body: JSON.stringify({ ...payload, range_km: refreshKm ?? Number(rangeEl.value) }),
+      body: JSON.stringify({ ...payload, calendars: await readSubscriptions(), range_km: refreshKm ?? Number(rangeEl.value) }),
     });
     const data = await readBatches(resp, recent.preview);
     if (!resp.ok) {
       setStatus(data.error || "Search failed.", true);
       return;
     }
+    reportSources(data.log || []);
     if (!data.events?.length && recent.current()?.place.lat === data.place.lat &&
         recent.current().place.lon === data.place.lon && recent.current().km === data.range_km) {
       recent.restore();
@@ -221,7 +221,6 @@ async function search(payload, refreshKm) {
     if (recent.save(data.place,data.range_km,allEvents)) checkAlerts(recent.current());
     plan.searched(data.place, allEvents);
     tabs.searched(data.range_km, payload, allEvents);
-    logEl.innerHTML = (data.log || []).map((l) => `<li>${escapeHtml(l)}</li>`).join("");
     const near = data.place && data.place.label ? data.place.label.split(",").slice(0, 2).join(", ") : "you";
     setStatus(`${allEvents.length} results within ${data.range_km} km of ${escapeHtml(near)}.`);
     render();
@@ -327,4 +326,11 @@ const recent = recentSearch((place, km) => search({lat:place.lat,lon:place.lon},
   render();
 });
 const checkAlerts = personalSearch(recent, (place, km) => search({lat:place.lat,lon:place.lon}, km));
+enableDemo(place => {
+  allEvents = sampleRows(place);
+  plan.searched(place, allEvents);
+  tabs.searched(Number(el("#range").value), place, allEvents);
+  setStatus(tr("Demo · sample events"));
+  render();
+});
 recent.check();

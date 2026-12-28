@@ -296,6 +296,12 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit, switch: () -> Unit
                 TextButton(enabled = !state.loading, onClick = vm::clearCache) { Text(tr("Clear cache")) }
             }
         }
+        state.others.forEach { cached ->
+            TextButton(enabled = !state.loading, onClick = {
+                vm.restore(cached)
+                locName = cached.place.city.ifBlank { cached.place.label.substringBefore(",") }
+            }) { Text(tr("Showing cached results") + " · " + cached.place.label + " · " + cached.km + " km") }
+        }
         SearchPreferences(state, vm) { locName = it }
         // ---- results ----
         val visible = state.visible

@@ -52,6 +52,11 @@ def map_asset(filename):
     return send_from_directory("docs/map", filename)
 
 
+@app.get("/subscriptions.js")
+def subscriptions_script():
+    return send_from_directory("docs", "subscriptions.js")
+
+
 @app.get("/personal.js")
 def personal_script():
     return send_from_directory("docs", "personal.js")
@@ -92,11 +97,15 @@ def api_search():
     settings = store.load_settings()
     sources = settings.get("sources", [])
 
+    feeds = body.get("calendars", [])
+    if not isinstance(feeds, list) or len(feeds) > 5 or any(
+            not isinstance(raw, str) or len(raw) > 1000000 for raw in feeds):
+        return jsonify(error="Invalid calendar data"), 400
     log: list[str] = []
     streaming = request.accept_mimetypes.best == "application/x-ndjson"
 
     def batches():
-        for final, events in scraper.search_batches(place, sources, range_km, store, log=log, previews=streaming):
+        for final, events in scraper.search_batches(place, sources, range_km, store, log=log, previews=streaming, calendars=feeds):
             if final:
                 settings["home"] = {key: place[key] for key in ("lat", "lon", "label")}
                 settings["range_km"] = range_km

@@ -292,7 +292,7 @@ function deduplicate(events) {
   const normalize = s => (s || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
   const groups = new Map(), output = [];
   for (const ev of events) {
-    const title = normalize(ev.title), time = localDate(ev.start).getTime();
+    const title = normalize(ev.title.replaceAll("&", " and ").replaceAll("ß", "ss")), time = localDate(ev.start).getTime();
     if (ev.permanent || !title || isNaN(time)) {
       output.push(ev);
       continue;
@@ -347,6 +347,10 @@ function extractEvents(html, sourceName) {
   return out;
 }
 async function fetchSource(url) {
+  try {
+    const direct = await fetch(url, {credentials:"omit", signal:AbortSignal.timeout(4500)});
+    if (direct.ok) return await direct.text();
+  } catch { /* Only built-in public listings use the fallback. */ }
   const resp = await fetch(CORS_PROXY(url), { signal: AbortSignal.timeout(30000) });
   if (!resp.ok) { const e = new Error("proxy " + resp.status); e.status = resp.status; throw e; }
   return resp.text();
@@ -510,7 +514,7 @@ async function nearbyLocalities(lat, lon, radiusKm, limit = 8) {
 }
 async function fetchPlaces(lat, lon, rangeKm) {
   const elements = await runOverpass(overpassQuery(lat, lon, Math.round(rangeKm * 1000)));
-  if (!elements) return [];
+  if (!elements) throw Error("No response");
 
   const seen = new Set(), out = [];
   for (const el of elements) {
@@ -532,35 +536,7 @@ async function fetchPlaces(lat, lon, rangeKm) {
 }
 const WINDOW_DAYS = 365;           // events are kept for a year…
 let viewWindow = 14;               // …but the slider views two weeks by default
-// Sample events, positioned around the resolved location, used only when both
-// live scraping AND OpenStreetMap are unreachable (see runSearch()).
-const SAMPLE = [
-  { t: "Candlelight Jazz & Wine Tasting", d: "A romantic evening of live jazz and local wines.", km: 1.2, h: 19 },
-  { t: "Rooftop Cocktails & Live Music", d: "Sunset cocktails with an acoustic set.", km: 2.4, h: 20 },
-  { t: "Stand-up Comedy Night", d: "An evening of stand-up at the local club.", km: 3.1, h: 21 },
-  { t: "Kids' Craft & Storytime Morning", d: "Crafts and storytime for toddlers — all ages welcome.", km: 1.8, h: 10 },
-  { t: "Family Fun Day in the Park", d: "A family day out with a petting zoo and face painting.", km: 4.6, h: 11 },
-  { t: "Puppet Show for Little Ones", d: "A puppet show the whole family will enjoy.", km: 6.0, h: 14 },
-  { t: "Saturday Farmers Market", d: "Local produce, street food and makers.", km: 2.0, h: 9 },
-  { t: "Open-Air Cinema: Classics", d: "A screening under the stars.", km: 8.3, h: 21 },
-];
-function makeSampleEvents(place) {
-  const now = new Date();
-  return SAMPLE.map((s, i) => {
-    // offset ~s.km north-east of the origin (1 deg lat ≈ 111 km)
-    const dLat = (s.km / 111) * 0.7, dLon = (s.km / 85) * 0.7;
-    const when = new Date(now); when.setDate(now.getDate() + i + 1); when.setHours(s.h, 0, 0, 0);
-    return {
-      id: "sample-" + i, title: s.t, url: "", source: "Sample",
-      description: s.d, start: when.toISOString(),
-      address: "", locality: place.city || place.label.split(",")[0],
-      lat: place.lat + dLat, lon: place.lon + dLon,
-      type: eventType(s.t, s.d, [], "Sample"), autoTags: autoTags(s.t, s.d), tags: [],
-    };
-  });
-}
-
-const CALENDARS = [["Beilngries",49.035,11.475,"https://www.beilngries.de/events.ics"],["Nennslingen",49.047,11.13,"https://www.vg-nennslingen.de/veranstaltungen.ics"],["Bückeburg",52.26,9.05,"https://www.bueckeburg.de/de/Veranstaltungen/Veranstaltungskalender"]];
+const CALENDARS = [["Eichstätt",48.892,11.183,"https://www.eichstaett.de/events.ics"],["Greding",49.047,11.357,"https://www.greding.de/events.ics"],["Beilngries",49.035,11.475,"https://www.beilngries.de/events.ics"],["Nennslingen",49.047,11.13,"https://www.vg-nennslingen.de/veranstaltungen.ics"],["Bückeburg",52.26,9.05,"https://www.bueckeburg.de/de/Veranstaltungen/Veranstaltungskalender"]];
 const berlinClock = new Intl.DateTimeFormat("en-GB", {
   timeZone:"Europe/Berlin", hour:"2-digit", minute:"2-digit", hourCycle:"h23",
 });
@@ -579,6 +555,45 @@ function cityStamp(value, exclusive = false) {
   return new Date(wall - (summer ? 2 : 1) * 3600000).toISOString();
 }
 
+// Move calendar days before converting Berlin wall times to instants.
+function* occurrences(f) {
+  const rule = Object.fromEntries((f.RRULE || "").toUpperCase().split(";").map(s => s.split("=")));
+  const freq = rule.FREQ;
+  if (!f.DTSTART || !["DAILY","WEEKLY","MONTHLY"].includes(freq) ||
+      Object.keys(rule).some(k => !["FREQ","INTERVAL","COUNT","UNTIL","BYDAY","BYMONTHDAY"].includes(k))) {
+    yield f;
+    return;
+  }
+  const first = new Date(cityStamp(f.DTSTART.slice(0,8)));
+  const end = f.DTEND && Date.parse(cityStamp(f.DTEND.slice(0,8)));
+  const step = Math.max(1, Number(rule.INTERVAL || 1));
+  let count = Number(rule.COUNT ?? 100000);
+  const days = rule.BYDAY?.split(","), skip = new Set((f.EXDATE || "").split(","));
+  const limit = Date.now() + 366*86400000;
+  const compact = date => date.toISOString().slice(0,10).replaceAll("-","");
+  for (let i=0; i<36600 && count>0; i++) {
+    const date = new Date(+first+i*86400000);
+    if (+date > limit) break;
+    const day = date.getUTCDate(), name = ["SU","MO","TU","WE","TH","FR","SA"][date.getUTCDay()];
+    if (freq === "MONTHLY") {
+      const months = (date.getUTCFullYear()-first.getUTCFullYear())*12+date.getUTCMonth()-first.getUTCMonth();
+      if (months % step) continue;
+      if (days) {
+        const last = new Date(+date+7*86400000).getUTCMonth() !== date.getUTCMonth();
+        if (!days.includes(name) && !days.includes(Math.ceil(day/7)+name) && !(last && days.includes("-1"+name))) continue;
+      } else if (day !== Number(rule.BYMONTHDAY || first.getUTCDate())) continue;
+    } else {
+      const period = freq==="DAILY" ? i : Math.floor((i+(first.getUTCDay()+6)%7)/7);
+      if (period%step || (days && !days.includes(name)) || (freq==="WEEKLY" && !days && i%7)) continue;
+    }
+    const start = compact(date)+f.DTSTART.slice(8);
+    if (rule.UNTIL && (start.slice(0,8)>rule.UNTIL.slice(0,8) ||
+        (rule.UNTIL.length>8 && start.length>8 && Date.parse(cityStamp(start))>Date.parse(cityStamp(rule.UNTIL))))) break;
+    count--;
+    if (!skip.has(start)) yield {...f, DTSTART:start, DTEND:f.DTEND && compact(new Date(end+i*86400000))+f.DTEND.slice(8)};
+  }
+}
+
 function cityEvents(raw, city) {
   const events = [];
   function add(f, ics) {
@@ -590,13 +605,13 @@ function cityEvents(raw, city) {
     } catch { return; }
     const venue = f.LOCATION || "", title = f.SUMMARY, description = f.DESCRIPTION || "";
     let address = venue.replaceAll(" - ", ", ");
-    if (address && !address.toLowerCase().includes(city.toLowerCase()) && city !== "Nennslingen") address += ", " + city;
-    if (address) address += ", Deutschland";
+    if (address && !city.startsWith("ICS ") && !address.toLowerCase().includes(city.toLowerCase()) && city !== "Nennslingen") address += ", " + city;
+    if (address && !city.startsWith("ICS ")) address += ", Deutschland";
     const [lat, lon] = (f.GEO || "").split(";").map(parseFloat);
     const valid = Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
     const url = f.URL || "";
     events.push({ id:eid(f.UID || url || address,title,start), title, start, end, venue, address,
-      url, source:city, locality:city, description, lat:valid ? lat : null, lon:valid ? lon : null,
+      url, source:city, locality:city.startsWith("ICS ") ? "" : city, description, lat:valid ? lat : null, lon:valid ? lon : null,
       type:eventType(title,description,[],city), autoTags:autoTags(title,description,[]), tags:[] });
   }
   if (city === "Bückeburg") {
@@ -616,10 +631,17 @@ function cityEvents(raw, city) {
       const fields = Object.create(null);
       for (const line of block.split(/END:VEVENT|BEGIN:VALARM/)[0].split(/\r?\n/)) {
         const pos = line.indexOf(":");
-        if (pos > 0) fields[line.slice(0,pos).split(";")[0].toUpperCase()] =
+        if (pos <= 0) continue;
+        const key = line.slice(0,pos).split(";")[0].toUpperCase();
+        fields[key] = (key === "EXDATE" && fields[key] ? fields[key]+"," : "") +
           line.slice(pos+1).trim().replace(/\\(.)/g, (_,c) => /[nN]/.test(c) ? "\n" : c);
       }
-      add(fields,true);
+      try {
+        for (const item of occurrences(fields)) {
+          add(item,true);
+          if (events.length >= 3000) return events;
+        }
+      } catch { /* Invalid calendar entry */ }
     }
   }
   return events;
@@ -664,6 +686,12 @@ async function runSearch(place, rangeKm, log, preview = () => {}) {
       found.push(...events);
     } catch { log.push(city + ": calendar unavailable"); }
   }
+  (await readSubscriptions()).forEach((raw,i) => {
+    const name = "ICS "+(i+1);
+    const events = raw ? cityEvents(raw,name) : [];
+    log.push(name + ": " + (raw ? events.length : "calendar unavailable"));
+    found.push(...events);
+  });
   let dropped = 0;
   for (const ev of found) {
     if (!matchesDates(ev, 0, WINDOW_DAYS)) { dropped++; continue; }
@@ -680,22 +708,13 @@ async function runSearch(place, rangeKm, log, preview = () => {}) {
     log.push(`OpenStreetMap unavailable (${e.message})`);
   }
 
-  // 3) only if we genuinely found nothing, fall back to sample events
-  if (collected.size === 0) {
-    log.push("Nothing reachable from the browser — showing sample events.");
-    for (const ev of makeSampleEvents(place)) collected.set(ev.id, ev);
-    window.__lef_sample = true;
-  } else {
-    window.__lef_sample = false;
-  }
-
   const municipalQueries = new Map();
   const nearby = [];
   for (const ev of collected.values()) {
     if (ev.lat == null || ev.lon == null) {
       const q = ev.address || ev.locality; if (!q) continue;
       let g;
-      if (CALENDARS.some(([city]) => city === ev.source) && !store.geo[q.toLowerCase()]) {
+      if ((ev.source.startsWith("ICS ") || CALENDARS.some(([city]) => city === ev.source)) && !store.geo[q.toLowerCase()]) {
         if (!municipalQueries.has(q)) {
           if (municipalQueries.size >= 12) continue;
           municipalQueries.set(q, await geocode(q));
@@ -871,6 +890,7 @@ async function search(resolver, refreshKm) {
     if (!place) { setStatus("Could not resolve that location. Try a nearby town.", true); return; }
     const range = refreshKm ?? Number(el("#range").value), log = [];
     const rows = await runSearch(place, range, log, recent.preview);
+    reportSources(log);
     if ((!rows.length || rows.some(e => e.source === "Sample")) && recent.current()?.place.lat === place.lat &&
         recent.current().place.lon === place.lon && recent.current().km === range) {
       recent.restore();
@@ -881,12 +901,9 @@ async function search(resolver, refreshKm) {
     if (recent.save(place,range,rows)) checkAlerts(recent.current());
     plan.searched(place, allEvents);
     tabs.searched(range, place, allEvents);
-    el("#log").innerHTML = log.map((l) => `<li>${esc(l)}</li>`).join("");
     const near = place.label.split(",").slice(0, 2).join(",");
     const within = allEvents.filter((e) => e.distance_km <= range).length;
-    if (window.__lef_sample) {
-      setStatus(`Live scraping isn't available in this static browser demo — showing ${within} <strong>sample</strong> event(s) near ${esc(near)} so you can try the interface. Install the Android app or run the local version for real listings.`);
-    } else if (within) {
+    if (within) {
       setStatus(`${within} thing(s) to do within ${range} km of ${esc(near)}.`);
     } else {
       setStatus(`No events within ${range} km of ${esc(near)}. Try a wider range.`, true);
@@ -942,6 +959,13 @@ const recent = recentSearch((place, km) => search(() => place, km), (place, km, 
   render();
 });
 const checkAlerts = personalSearch(recent, (place, km) => search(() => place, km));
+enableDemo(place => {
+  allEvents = sampleRows(place);
+  plan.searched(place, allEvents);
+  tabs.searched(Number(el("#range").value), place, allEvents);
+  setStatus(tr("Demo · sample events"));
+  render();
+});
 recent.check();
 if ("serviceWorker" in navigator)
   navigator.serviceWorker.register("sw.js?v=" + APP_VERSION).catch(() => {});

@@ -22,7 +22,7 @@
           📡 Use my location
         </button>
         <span class="or">or</span>
-        <input id="loc-name" type="text" placeholder="Type a town or city (e.g. Cologne)" autocomplete="off" />
+        <input aria-label="Town or city" id="loc-name" type="text" placeholder="Type a town or city (e.g. Cologne)" autocomplete="off" />
         <button id="btn-search" class="btn" type="button">Search</button>
       </div>
 
@@ -89,6 +89,7 @@
         <button type="button" class="link-btn" id="refresh" hidden>Refresh</button>
         <button type="button" class="link-btn" id="clear-cache" hidden>Clear cache</button>
       </div>
+      <div id="recent-areas"></div>
       <small id="cache-info" aria-live="polite"></small>
       <details class="saved-searches">
         <summary>Saved searches</summary>
@@ -99,6 +100,16 @@
         <small>Alerts check new matches when this area refreshes. Dates are relative to today.</small>
         <div id="rules"></div>
       </details>
+      <details class="feeds">
+        <summary>Calendar subscriptions</summary>
+        <p>Public HTTPS calendars only. Venue addresses may be sent to OpenStreetMap.</p>
+        <label for="feed-url">Calendar URL</label>
+        <input id="feed-url" type="url" autocomplete="off" placeholder="https://…/events.ics">
+        <button type="button" class="tag-btn" id="subscribe">Subscribe</button>
+        <div id="feeds"></div>
+        <span id="feed-info" role="status"></span>
+      </details>
+      <button type="button" class="tag-btn" id="demo">Try sample events</button>
       <p role="status" id="alerts"></p>
       <p id="status" class="status" role="status"></p>
       <p class="muted small" style="margin:.3rem 0 0">
@@ -119,6 +130,7 @@
     </div>
     <section id="results" role="tabpanel" aria-labelledby="events-tab" tabindex="0" class="results" aria-live="polite"></section>
 
+    <div id="source-report" role="status"></div>
     <details class="panel log-panel">
       <summary>Search details &amp; sources</summary>
       <ul id="log"></ul>
@@ -159,6 +171,7 @@
   <script src="i18n/de.js"></script>
   <script src="i18n/language.js"></script>
   <script src="{{ url_for('search_ui') }}"></script>
+  <script src="subscriptions.js"></script>
   <script src="personal.js"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>

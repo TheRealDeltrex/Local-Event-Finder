@@ -75,7 +75,7 @@ internal fun deduplicate(events: List<Event>, manualIds: Set<String>): List<Even
     val output = mutableListOf<Event>()
     val groups = mutableMapOf<Pair<String, String>, MutableList<Int>>()
     for (ev in events) {
-        val title = normalized(ev.title)
+        val title = normalized(ev.title.replace("&", " and ").replace("ß", "ss"))
         val time = parseDate(ev.start)
         if (ev.permanent || time == null || title.isEmpty() || ev.lat == null || ev.lon == null) {
             output.add(ev)

@@ -131,7 +131,7 @@ def main() -> int:
         "android": ["present"] if re.search(cats, read(KT / "data/Scraper.kt")) else [],
         "browser": ["present"] if re.search(cats, JS) else [],
     }
-    municipal = r'"(https://www\.(?:beilngries|vg-nennslingen|bueckeburg)\.de/[^"]+)"'
+    municipal = r'"(https://www\.(?:greding|eichstaett|beilngries|vg-nennslingen|bueckeburg)\.de/[^"]+)"'
     checks["municipal calendar URLs"] = {
         "python": urls(read(ROOT / "eventfinder/municipal.py"), municipal),
         "android": urls(read(KT / "data/Municipal.kt"), municipal),

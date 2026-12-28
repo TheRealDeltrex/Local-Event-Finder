@@ -57,10 +57,12 @@ data class SavedSearch(
 }
 
 data class UiState(
+    val feeds: List<String> = emptyList(),
     val rules: List<SavedSearch> = emptyList(),
     val personalized: Boolean = false,
     val notice: String = "",
     val notification: String = "",
+    val others: List<RecentSearch> = emptyList(),
     val recent: RecentSearch? = null,
     val autoRefresh: Boolean = false,
     val loading: Boolean = false,
@@ -119,6 +121,22 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun persist(events: List<Event>) {
         prefs.edit().putString("saved", gson.toJson(events)).apply()
+    }
+
+    fun setFeeds(urls: List<String>) {
+        prefs.edit().putStringSet("feeds", urls.toSet()).apply()
+        _state.update { it.copy(feeds = urls.sorted()) }
+    }
+
+    fun demo() {
+        val place = Place(49.035, 11.475, "Demo")
+        val rows = listOf("Jazz concert", "Farmers market", "Open-air cinema").mapIndexed { i, title ->
+            Event("sample-$i", "Demo · $title", "", "Sample", type = listOf("music", "market", "cinema")[i],
+                lat = place.lat + (i+1)*0.0018, lon = place.lon, distanceKm = (i+1)*0.2,
+                start = java.time.Instant.now().plusSeconds(86400L*(i+1)).toString())
+        }
+        _state.update { it.copy(events = rows, origin = place, log = emptyList(), savedOnly = false,
+            showPermanent = false, status = "Demo · sample events") }
     }
 
     fun showSaved(on: Boolean) = _state.update { it.copy(savedOnly = on) }
@@ -184,7 +202,7 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
     fun notified() = _state.update { it.copy(notification = "") }
 
     private val _state = MutableStateFlow(
-        UiState(rules = loadRules(), personalized = prefs.getBoolean("rank", false), favorites = loadFavorites(), rangeKm = store.loadRangeKm(), hiddenTypes = store.loadHiddenTypes())
+        UiState(feeds = prefs.getStringSet("feeds", emptySet()).orEmpty().sorted(), rules = loadRules(), personalized = prefs.getBoolean("rank", false), favorites = loadFavorites(), rangeKm = store.loadRangeKm(), hiddenTypes = store.loadHiddenTypes())
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -194,9 +212,23 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(autoRefresh = on) }
     }
 
+    private fun previous(snapshot: RecentSearch) = with(_state.value) {
+        (listOfNotNull(recent) + others).filter {
+            it.place.lat != snapshot.place.lat || it.place.lon != snapshot.place.lon
+        }.take(2)
+    }
+
+    fun restore(snapshot: RecentSearch) {
+        val history = previous(snapshot)
+        prefs.edit().putString("recent", gson.toJson(snapshot)).putString("others", gson.toJson(history)).apply()
+        _state.update { it.copy(others = history, recent = snapshot, origin = snapshot.place, events = snapshot.events,
+            searchedKm = snapshot.km, rangeKm = snapshot.km, savedOnly = false, log = emptyList(),
+            status = "Showing cached results") }
+    }
+
     fun clearCache() {
-        prefs.edit().remove("recent").apply()
-        _state.update { it.copy(recent = null) }
+        prefs.edit().remove("recent").remove("others").apply()
+        _state.update { it.copy(recent = null, others = emptyList()) }
     }
 
     fun refresh(automatic: Boolean = false) {
@@ -212,7 +244,10 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
         val cached = runCatching { gson.fromJson(prefs.getString("recent", null), RecentSearch::class.java) }.getOrNull()
         setAuto(prefs.getBoolean("auto", false))
         if (cached != null) {
-            _state.update { it.copy(recent = cached, events = cached.events, origin = cached.place,
+            val history = runCatching {
+                gson.fromJson(prefs.getString("others", "[]"), Array<RecentSearch>::class.java).take(2)
+            }.getOrDefault(emptyList())
+            _state.update { it.copy(others = history, recent = cached, events = cached.events, origin = cached.place,
                 searchedKm = cached.km, rangeKm = cached.km, status = "Showing cached results") }
         } else store.loadHomeLabel()?.let { label ->
             _state.update {
@@ -294,19 +329,21 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
                 val log = ArrayList<String>()
                 val cached = before.recent?.takeIf { it.km == range.toInt() &&
                     it.place.lat == place.lat && it.place.lon == place.lon }
-                val events = scraper.runSearch(place, Sources.DEFAULTS, range, overrides, log) { partial ->
+                val events = scraper.runSearch(place, Sources.DEFAULTS, range, overrides, log, feeds = before.feeds) { partial ->
                     if (cached == null) _state.update { it.copy(events = partial, origin = place,
                         searchedKm = range.toInt(), status = "Partial results · still searching…") }
                 }
                 if (events.isEmpty() && cached != null) {
-                    _state.update { it.copy(loading = false, origin = place, events = cached.events,
+                    _state.update { it.copy(loading = false, log = log, origin = place, events = cached.events,
                         searchedKm = cached.km, status = "Refresh unavailable · showing cached results") }
                     return@launch
                 }
                 val snapshot = if (events.isEmpty()) null else RecentSearch(place, range.toInt(), events, System.currentTimeMillis())
                 if (snapshot != null) {
                     val json = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { gson.toJson(snapshot) }
-                    prefs.edit().putString("recent", json).apply()
+                    val history = previous(snapshot)
+                    prefs.edit().putString("recent", json).putString("others", gson.toJson(history)).apply()
+                    _state.update { it.copy(others = history) }
                     checkAlerts(snapshot)
                 }
                 store.saveHomeLabel(place.label)

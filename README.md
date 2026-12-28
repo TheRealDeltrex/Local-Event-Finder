@@ -62,13 +62,13 @@ that category. It preserves all filters and keeps the original order for ties.
 ## Results and refresh
 
 Early results appear as sources finish. The final list applies the complete
-deduplication and distance checks. The last nonempty live result set, including
-its origin and timestamp, is stored on the device. Clear cache removes that
-snapshot without deleting favorites. Refresh checks the same area again.
+deduplication and distance checks. Up to three nonempty searches for different areas, including
+their origins and timestamps, are stored on the device as space allows. Clear cache removes these
+snapshots without deleting favorites. Refresh checks the same area again.
 Automatic refresh is optional and runs after three hours while the app is visible.
 The GitHub Pages app also stores its interface after the first online visit.
 Offline use of Flask requires the local server. Map tiles and new searches need
-a connection. Sample listings never replace a saved search.
+a connection. Use **Try sample events** to enter demo mode explicitly. It never replaces a cached search.
 
 ## Language and regional coverage
 
@@ -76,7 +76,7 @@ Use **Deutsch** or **English** to switch languages. The interface starts in the
 device or browser language if supported and remembers your selection. Switching
 language on the web reloads the page. Listing text stays in the source language.
 
-Searches near [Beilngries](https://www.beilngries.de/veranstaltungskalender/) and
+Searches near [Eichstätt](https://www.eichstaett.de/events.ics), [Greding](https://www.greding.de/events.ics), [Beilngries](https://www.beilngries.de/veranstaltungskalender/) and
 [Nennslingen](https://www.vg-nennslingen.de/veranstaltungen/) read their public
 iCalendar feeds. Near [Bückeburg](https://www.bueckeburg.de/de/Veranstaltungen/Veranstaltungskalender)
 the app reads the municipal calendar, including highlighted entries. It checks a
@@ -86,8 +86,18 @@ search looks up at most 12 new municipal venue addresses in addition to cached
 locations. Entries with no usable coordinates or address match are omitted.
 
 The calendar reader handles individual occurrences, UTC, German local times,
-date-only spans and cancellations in these feeds. It does not expand recurrence
-rules or subscribe to arbitrary calendars. The browser may receive fewer listings
+date-only spans and cancellations in these feeds. Common daily, weekly and monthly
+rules support intervals, weekday selection, monthly ordinals (first through fifth
+and last), count, end date and matching EXDATE values. Expansion stops at one
+year ahead or 3,000 listings per calendar. Complex rules, individual overrides
+and time zones outside UTC and Europe/Berlin are not fully supported.
+
+Under **Calendar subscriptions**, add up to five public HTTPS feeds (1 MB each).
+Provide GEO coordinates or a geocodable location. Feed addresses stay on this
+device. Web clients require direct browser access (CORS, no redirects) and
+Flask receives calendar text to parse locally. Venue lookups can send addresses
+to OpenStreetMap. Use public event feeds only. Open **Search details & sources**
+for counts and failures. The browser may receive fewer listings
 if the source or proxy blocks a request.
 
 ## Getting it

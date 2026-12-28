@@ -269,14 +269,47 @@ function recentSearch(repeat, display) {
   const info = document.getElementById("cache-info");
   const refresh = document.getElementById("refresh");
   const clear = document.getElementById("clear-cache");
-  let last = null, attempt = 0;
+  const historyKey = "lef_other_areas";
+  let last = null, attempt = 0, others = [];
+  function select(snapshot) {
+    others = [last, ...others].filter(s => s &&
+      (s.place.lat !== snapshot.place.lat || s.place.lon !== snapshot.place.lon)).slice(0,2);
+    last = snapshot;
+    controls();
+    try {
+      localStorage.removeItem(historyKey);
+      localStorage.setItem(key,JSON.stringify(last));
+      while (others.length) {
+        try { localStorage.setItem(historyKey,JSON.stringify(others)); break; }
+        catch { others.pop(); }
+      }
+      controls();
+    } catch { info.textContent += " · " + tr("Not saved offline"); }
+  }
   try {
     auto.checked = localStorage.getItem(autoKey) === "true";
     const value = JSON.parse(localStorage.getItem(key));
+    others = JSON.parse(localStorage.getItem(historyKey) || "[]").filter(s => s?.place && Array.isArray(s.events)).slice(0,2);
     if (value?.place?.label && Array.isArray(value.events) && value.time && value.km) last = value;
   } catch { /* Continue without storage. */ }
 
   function controls() {
+    const areas = document.getElementById("recent-areas");
+    areas.replaceChildren();
+    for (const snapshot of others) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "tag-btn";
+      button.textContent = tr("Showing cached results")+" · "+snapshot.place.label+" · "+snapshot.km+" km";
+      button.onclick = () => {
+        if (document.getElementById("btn-search").disabled) return;
+        select(snapshot);
+        document.getElementById("saved-only").checked = false;
+        reportSources([]);
+        restore();
+      };
+      areas.append(button);
+    }
     clear.hidden = refresh.hidden = !last;
     info.textContent = last ? tr("Last update") + " · " + last.place.label + " · " + last.km +
       " km · " + new Date(last.time).toLocaleString(uiLocale) : "";
@@ -306,6 +339,8 @@ function recentSearch(repeat, display) {
   refresh.onclick = update;
   clear.onclick = () => {
     last = null;
+    others = [];
+    localStorage.removeItem(historyKey);
     localStorage.removeItem(key);
     controls();
   };
@@ -326,10 +361,7 @@ function recentSearch(repeat, display) {
     },
     save(place, km, events) {
       if (!events.length || events.some(e => e.source === "Sample")) return;
-      last = {place, km, events, time:Date.now()};
-      controls();
-      try { localStorage.setItem(key, JSON.stringify(last)); }
-      catch { info.textContent += " · " + tr("Not saved offline"); }
+      select({place, km, events, time:Date.now()});
       return true;
     },
     preview(place, km, events) {

@@ -9,6 +9,13 @@ numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.0]
+
+- Add Eichstätt and Greding, public calendar subscriptions and recurring events.
+- Report source failures and try direct access before the browser proxy.
+- Keep up to three recent areas and offer a separate demo mode.
+- Match equivalent title spellings and run Android unit tests during debug builds.
+
 ## [2.0.0]
 
 - Save and rerun searches with their original area, tab and filters.

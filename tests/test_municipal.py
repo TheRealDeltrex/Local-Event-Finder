@@ -38,3 +38,14 @@ class MunicipalTests(unittest.TestCase):
             self.assertFalse(find(49.14))
             self.assertEqual(len(find(49.035)), 1)
             self.assertEqual(get.call_count, 2)
+
+
+class SeriesTests(unittest.TestCase):
+    def test_calendar_recurrence(self):
+        from pathlib import Path
+        from eventfinder.municipal import parse_city
+        raw = Path("tests/fixtures/series.ics").read_text()
+        events = parse_city(raw, "ICS 1")
+        self.assertEqual([e.start for e in events], [
+            "2024-03-24T10:00:00+01:00", "2024-03-31T10:00:00+02:00", "2024-01-05", "2024-02-02"])
+        self.assertEqual(events[-1].end, "2024-02-02")
