@@ -20,10 +20,11 @@ import org.json.JSONObject
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 internal fun ResultMap(state: UiState, events: List<Event>, search: (Double, Double) -> Unit) {
+    val tr = LocalLanguage.current
     val handler = LocalUriHandler.current
     var loaded by remember { mutableStateOf<WebView?>(null) }
-    val payload = remember(events, state.origin, state.rangeKm, state.savedOnly) {
-        val data = JSONObject().put("km", state.rangeKm)
+    val payload = remember(tr.de, events, state.origin, state.rangeKm, state.savedOnly) {
+        val data = JSONObject().put("km", state.rangeKm).put("de", tr.de)
         if (!state.savedOnly) state.origin?.let { data.put("center", JSONArray(listOf(it.lat, it.lon))) }
         val points = JSONArray()
         for (ev in events) {
@@ -64,5 +65,5 @@ internal fun ResultMap(state: UiState, events: List<Event>, search: (Double, Dou
         loaded?.evaluateJavascript("mapCenter()") { json ->
             runCatching { JSONArray(json) }.getOrNull()?.let { search(it.getDouble(0), it.getDouble(1)) }
         }
-    }) { Text("Search around map center") }
+    }) { Text(tr("Search around map center")) }
 }

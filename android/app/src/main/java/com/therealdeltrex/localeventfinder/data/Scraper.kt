@@ -273,6 +273,18 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
             }
         }
 
+        for (feed in calendars) {
+            if (Geo.haversineKm(place.lat, place.lon, feed.lat, feed.lon) > rangeKm + 15) continue
+            val raw = fetch(feed.url)
+            if (raw == null) {
+                log.add(feed.city + ": calendar unavailable")
+                continue
+            }
+            val items = cityEvents(raw, feed.city)
+            log.add(feed.city + ": " + items.size)
+            for (ev in items) collected.putIfAbsent(ev.id, ev)
+        }
+        val municipalQueries = mutableMapOf<String, Place?>()
         val now = ZonedDateTime.now()
         val nearby = ArrayList<Event>()
         var droppedOld = 0
@@ -284,7 +296,14 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
             if (ev.lat == null || ev.lon == null) {
                 val query = ev.address.ifEmpty { ev.locality }
                 if (query.isEmpty()) continue
-                val loc = geo.geocode(query) ?: continue
+                val loc = if (calendars.any { it.city == ev.source } && !geo.cached(query)) {
+                    if (query !in municipalQueries) {
+                        if (municipalQueries.size >= 12) continue
+                        municipalQueries[query] = geo.geocode(query)
+                    }
+                    municipalQueries[query]
+                } else geo.geocode(query)
+                if (loc == null) continue
                 ev.lat = loc.lat
                 ev.lon = loc.lon
             }

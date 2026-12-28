@@ -22,13 +22,13 @@ function formatSchedule(ev) {
   const start = localDate(ev.start), end = localDate(ev.end);
   const time = { hour: "2-digit", minute: "2-digit" };
   const date = { weekday: "short", day: "numeric", month: "short" };
-  const format = (d, iso) => d.toLocaleString(undefined, iso.length === 10 ? date : { ...date, ...time });
-  let label = isNaN(start) ? "Date TBC" : format(start, ev.start);
+  const format = (d, iso) => d.toLocaleString(uiLocale, iso.length === 10 ? date : { ...date, ...time });
+  let label = isNaN(start) ? tr("Date TBC") : format(start, ev.start);
   if (end > start) {
     const sameDay = start.toDateString() === end.toDateString();
-    label += " – " + (sameDay ? end.toLocaleTimeString(undefined, time) : format(end, ev.end));
+    label += " – " + (sameDay ? end.toLocaleTimeString(uiLocale, time) : format(end, ev.end));
   }
-  return ev.postponed ? "Postponed · " + label : label;
+  return ev.postponed ? tr("Postponed") + " · " + label : label;
 }
 
 function setupResults(render, repeatSearch) {
@@ -62,7 +62,7 @@ function setupResults(render, repeatSearch) {
 
   function updateRange() {
     expand.hidden = searchedKm === null || Number(range.value) <= searchedKm;
-    expand.textContent = `Results cover ${searchedKm} km · Search ${range.value} km`;
+    expand.textContent = `${tr("Results cover")} ${searchedKm} km · ${tr("Search")} ${range.value} km`;
   }
   range.addEventListener("input", updateRange);
   expand.onclick = () => repeatSearch(origin);
@@ -74,8 +74,8 @@ function setupResults(render, repeatSearch) {
       origin = location;
       updateRange();
       const places = events.filter(ev => ev.permanent).length;
-      tabs[0].textContent = `Scheduled events (${events.length - places})`;
-      tabs[1].textContent = `Permanent places (${places})`;
+      tabs[0].textContent = `${tr("Scheduled events")} (${events.length - places})`;
+      tabs[1].textContent = `${tr("Permanent places")} (${places})`;
     },
   };
 }
@@ -116,7 +116,8 @@ function showTickets(container, ev) {
         [range ? t.low + "–" + t.high : t.low, t.currency || "(currency unknown)"].join(" ");
     }
     const status = (t.availability || "").replace(/([a-z])([A-Z])/g, "$1 $2");
-    row.append(status ? price + " · " + status : price);
+    if (germanUI) price = tr(price).replace("(currency unknown)", tr("(currency unknown)")).replaceAll(".", ",");
+    row.append(status ? price + " · " + tr(status) : price);
     link(row, t.url, "Tickets");
     block.append(row);
   }
@@ -177,7 +178,7 @@ function planner(render, searchHere) {
     try {
       localStorage.setItem(key, JSON.stringify([...next.values()]));
       favorites = next;
-    } catch { byId("status").textContent = "Could not save favorites on this device."; }
+    } catch { byId("status").textContent = tr("Could not save favorites on this device."); }
   }
   function updateMap() {
     if (mapToggle.checked && frame.contentWindow?.updateMap) frame.contentWindow.updateMap(data);
@@ -228,7 +229,7 @@ function planner(render, searchHere) {
       button.type = "button";
       button.className = "tag-btn";
       const active = favorites.has(ev.id);
-      button.textContent = active ? "★ Saved" : "☆ Save";
+      button.textContent = tr(active ? "★ Saved" : "☆ Save");
       button.setAttribute("aria-pressed", active);
       button.onclick = () => {
         const next = new Map(favorites);
@@ -242,7 +243,7 @@ function planner(render, searchHere) {
         const link = document.createElement("a");
         link.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(file);
         link.download = "event.ics";
-        link.textContent = "Add to calendar";
+        link.textContent = tr("Add to calendar");
         row.append(link);
       }
       container.append(row);

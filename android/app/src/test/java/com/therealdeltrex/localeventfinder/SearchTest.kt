@@ -41,6 +41,22 @@ class SearchTest {
         assertTrue("https://stayhappening.com/bad-oeynhausen" in urls)
     }
 
+    @Test fun municipalCalendars() {
+        fun fixture(name: String) = checkNotNull(javaClass.getResourceAsStream("/municipal.$name"))
+            .bufferedReader().use { it.readText() }
+        val events = cityEvents(fixture("ics"), "Beilngries")
+        assertEquals(2, events.size)
+        assertEquals("Jazz, Folk und Klassik", events.first().title)
+        assertEquals("2030-06-01T17:00:00Z", events.first().start)
+        assertEquals(49.035, events.first().lat!!, 0.00001)
+        assertEquals("2030-12-31", events.last().end)
+        val rows = cityEvents(fixture("html"), "Bückeburg")
+        assertEquals(2, rows.size)
+        assertEquals("2030-01-15T09:00:00Z", rows.first().start)
+        assertEquals("2030-01-15T11:00:00Z", rows.first().end)
+        assertEquals("2030-04-05", rows.last().end)
+    }
+
     @Test fun planner() {
         val festival = event.copy(title = "Jazz, Brass; Live", start = "2030-12-30", end = "2030-12-31")
         val file = checkNotNull(festival.calendarFile())

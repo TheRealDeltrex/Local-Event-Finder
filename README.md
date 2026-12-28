@@ -42,6 +42,26 @@ Licensed GPL-3.0; what changed in each release is in the [changelog](CHANGELOG.m
 No accounts or API keys are needed. Tags stay on your device. Location searches
 contact mapping services and event sites. The browser version also uses a public proxy.
 
+## Language and regional coverage
+
+Use **Deutsch** or **English** to switch languages. The interface starts in the
+device or browser language if supported and remembers your selection. Switching
+language on the web reloads the page. Listing text stays in the source language.
+
+Searches near [Beilngries](https://www.beilngries.de/veranstaltungskalender/) and
+[Nennslingen](https://www.vg-nennslingen.de/veranstaltungen/) read their public
+iCalendar feeds. Near [Bückeburg](https://www.bueckeburg.de/de/Veranstaltungen/Veranstaltungskalender)
+the app reads the municipal calendar, including highlighted entries. It checks a
+calendar when its town center is within 15 km of the search area, then applies
+the selected radius to each venue. To limit waiting and geocoding traffic, each
+search looks up at most 12 new municipal venue addresses in addition to cached
+locations. Entries with no usable coordinates or address match are omitted.
+
+The calendar reader handles individual occurrences, UTC, German local times,
+date-only spans and cancellations in these feeds. It does not expand recurrence
+rules or subscribe to arbitrary calendars. The browser may receive fewer listings
+if the source or proxy blocks a request.
+
 ## Getting it
 
 | Version | Best for | How to get it |

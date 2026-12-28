@@ -560,6 +560,71 @@ function makeSampleEvents(place) {
   });
 }
 
+const CALENDARS = [["Beilngries",49.035,11.475,"https://www.beilngries.de/events.ics"],["Nennslingen",49.047,11.13,"https://www.vg-nennslingen.de/veranstaltungen.ics"],["Bückeburg",52.26,9.05,"https://www.bueckeburg.de/de/Veranstaltungen/Veranstaltungskalender"]];
+const berlinClock = new Intl.DateTimeFormat("en-GB", {
+  timeZone:"Europe/Berlin", hour:"2-digit", minute:"2-digit", hourCycle:"h23",
+});
+
+function cityStamp(value, exclusive = false) {
+  if (!value) return "";
+  const parts = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)(Z)?)?$/.exec(value);
+  if (!parts) throw Error("Invalid calendar date");
+  const [,y,m,d,h,min,s,z] = parts;
+  const wall = Date.UTC(+y, +m-1, +d, +h||0, +min||0, +s||0);
+  if (new Date(wall).toISOString().slice(0,10) !== [y,m,d].join("-")) throw Error("Invalid date");
+  if (!h) return new Date(wall - (exclusive ? 86400000 : 0)).toISOString().slice(0,10);
+  if (z) return new Date(wall).toISOString();
+  // Published municipal wall times use Europe/Berlin, even on a device abroad.
+  const summer = berlinClock.format(new Date(wall - 7200000)).slice(0,2) === h;
+  return new Date(wall - (summer ? 2 : 1) * 3600000).toISOString();
+}
+
+function cityEvents(raw, city) {
+  const events = [];
+  function add(f, ics) {
+    if (!f.SUMMARY || !f.DTSTART || f.STATUS === "CANCELLED") return;
+    let start, end;
+    try {
+      start = cityStamp(f.DTSTART);
+      end = cityStamp(f.DTEND, ics);
+    } catch { return; }
+    const venue = f.LOCATION || "", title = f.SUMMARY, description = f.DESCRIPTION || "";
+    let address = venue.replaceAll(" - ", ", ");
+    if (address && !address.toLowerCase().includes(city.toLowerCase()) && city !== "Nennslingen") address += ", " + city;
+    if (address) address += ", Deutschland";
+    const [lat, lon] = (f.GEO || "").split(";").map(parseFloat);
+    const valid = Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+    const url = f.URL || "";
+    events.push({ id:eid(f.UID || url || address,title,start), title, start, end, venue, address,
+      url, source:city, locality:city, description, lat:valid ? lat : null, lon:valid ? lon : null,
+      type:eventType(title,description,[],city), autoTags:autoTags(title,description,[]), tags:[] });
+  }
+  if (city === "Bückeburg") {
+    const doc = new DOMParser().parseFromString(raw,"text/html");
+    for (const row of doc.querySelectorAll(".cVeka_box_eventDate, .cVeka_box_eventDateHighlight")) {
+      const field = key => row.querySelector(".cVeka_box_"+key)?.textContent.trim() || "";
+      const days = Array.from(field("date").matchAll(/(\d\d)\.(\d\d)\.(\d\d)\b/g), m => "20"+m[3]+m[2]+m[1]);
+      const times = Array.from(field("time").matchAll(/(\d\d?):(\d\d)/g), m => days[0]+"T"+m[1].padStart(2,"0")+m[2]+"00");
+      const [DTSTART,DTEND] = days.length === 1 && times.length ? times : days;
+      add({SUMMARY:field("title"), DTSTART, DTEND, DESCRIPTION:field("time"),
+        URL:row.querySelector(".cVeka_box_title a")?.getAttribute("href"),
+        LOCATION:field("location").replace(/^Veranstaltungsort:\s*/,"").replace(/\s+/g," ")},false);
+    }
+  } else {
+    for (const block of raw.replace(/\r?\n[ \t]/g,"").split("BEGIN:VEVENT").slice(1)) {
+      if (!block.includes("END:VEVENT")) continue;
+      const fields = Object.create(null);
+      for (const line of block.split(/END:VEVENT|BEGIN:VALARM/)[0].split(/\r?\n/)) {
+        const pos = line.indexOf(":");
+        if (pos > 0) fields[line.slice(0,pos).split(";")[0].toUpperCase()] =
+          line.slice(pos+1).trim().replace(/\\(.)/g, (_,c) => /[nN]/.test(c) ? "\n" : c);
+      }
+      add(fields,true);
+    }
+  }
+  return events;
+}
+
 async function runSearch(place, rangeKm, log) {
   const collected = new Map();
 
@@ -580,6 +645,20 @@ async function runSearch(place, rangeKm, log) {
   //    remote location still finds events in neighbouring places.
   if (SOURCES.some((s) => s.url.includes("allevents.in"))) {
     found.push(...await gatherAllEvents(place, rangeKm, log));
+  }
+  for (const [city,lat,lon,url] of CALENDARS) {
+    if (haversine(place.lat,place.lon,lat,lon) > rangeKm + 15) continue;
+    try {
+      let raw;
+      try {
+        const response = await fetch(url,{signal:AbortSignal.timeout(10000)});
+        if (!response.ok) throw Error();
+        raw = await response.text();
+      } catch { raw = await fetchSource(url); }
+      const events = cityEvents(raw, city);
+      log.push(city + ": " + events.length);
+      found.push(...events);
+    } catch { log.push(city + ": calendar unavailable"); }
   }
   let dropped = 0;
   for (const ev of found) {
@@ -606,11 +685,20 @@ async function runSearch(place, rangeKm, log) {
     window.__lef_sample = false;
   }
 
+  const municipalQueries = new Map();
   const nearby = [];
   for (const ev of collected.values()) {
     if (ev.lat == null || ev.lon == null) {
       const q = ev.address || ev.locality; if (!q) continue;
-      const g = await geocode(q); if (!g) continue;
+      let g;
+      if (CALENDARS.some(([city]) => city === ev.source) && !store.geo[q.toLowerCase()]) {
+        if (!municipalQueries.has(q)) {
+          if (municipalQueries.size >= 12) continue;
+          municipalQueries.set(q, await geocode(q));
+        }
+        g = municipalQueries.get(q);
+      } else g = await geocode(q);
+      if (!g) continue;
       ev.lat = g.lat; ev.lon = g.lon;
     }
     ev.distance_km = Math.round(haversine(place.lat, place.lon, ev.lat, ev.lon) * 10) / 10;
@@ -639,7 +727,7 @@ const tabs = setupResults(render, place => search(() => place));
 
 function setStatus(msg, isError = false, busy = false) {
   const s = el("#status"); s.classList.toggle("error", isError);
-  s.innerHTML = (busy ? '<span class="spinner"></span>' : "") + msg;
+  s.innerHTML = (busy ? '<span class="spinner"></span>' : "") + statusText(msg);
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function prettyHours(s) { return String(s).replace(/\s*;\s*/g, " · ").trim(); }
@@ -666,7 +754,7 @@ function buildTypeFilters() {
   for (const [key, label, color] of TYPES) {
     const chip = document.createElement("label");
     chip.className = "chip-toggle type-chip"; chip.style.setProperty("--type-color", color);
-    chip.innerHTML = `<input type="checkbox" class="type-filter" value="${key}" ${hidden.includes(key) ? "" : "checked"} /><span>${esc(label)}</span>`;
+    chip.innerHTML = `<input type="checkbox" class="type-filter" value="${key}" ${hidden.includes(key) ? "" : "checked"} /><span>${esc(tr(label))}</span>`;
     chip.querySelector("input").addEventListener("change", () => { saveTypeFilter(); render(); });
     box.appendChild(chip);
   }
@@ -678,10 +766,10 @@ function setAllTypes(on) {
 
 // ---- date range (dual slider, day offsets within the 2-week window) ----
 function labelForDay(off) {
-  if (off <= 0) return "today";
-  if (off === 1) return "tomorrow";
+  if (off <= 0) return tr("today");
+  if (off === 1) return tr("tomorrow");
   const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + off);
-  return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  return d.toLocaleDateString(uiLocale, { weekday: "short", day: "numeric", month: "short" });
 }
 function dayBounds() {
   const a = Number(el("#day-min").value), b = Number(el("#day-max").value);
@@ -693,7 +781,7 @@ function updateDateUI() {
   fill.style.width = ((hi - lo) / viewWindow) * 100 + "%";
   el("#date-label").textContent =
     lo === 0 && hi === viewWindow
-      ? (viewWindow >= 365 ? "next 12 months" : "next 2 weeks")
+      ? (viewWindow >= 365 ? tr("next 12 months") : tr("next 2 weeks"))
       : `${labelForDay(lo)} → ${labelForDay(hi)}`;
 }
 // Switch the date-slider span between 2 weeks and a year (client-side only).
@@ -723,17 +811,17 @@ function render() {
   });
   const shown = plan.results(filtered, tabs);
   if (!shown.length && el("#saved-only").checked) {
-    el("#results").innerHTML = '<p class="empty">No favorites in this tab yet.</p>';
+    el("#results").innerHTML = '<p class="empty">' + tr("No favorites in this tab yet.") + '</p>';
     return;
   }
   if (!shown.length && !allEvents.length) return;
-  if (!shown.length) { box.innerHTML = '<p class="empty">Nothing matches these filters. Widen the distance or date range, or turn on more types.</p>'; return; }
+  if (!shown.length) { box.innerHTML = '<p class="empty">' + tr("Nothing matches these filters. Widen the distance or date range, or turn on more types.") + '</p>'; return; }
   for (const ev of shown) {
     const card = document.createElement("article"); card.className = "card event";
     const type = TYPE_BY_KEY[ev.type] || TYPE_BY_KEY.unknown;
     card.style.setProperty("--type-color", type.color);
     const whenText = ev.permanent
-      ? `${ev.category || "Place"} · ${ev.hours ? prettyHours(ev.hours) : "permanent"}`
+      ? `${tr(ev.category || "Place")} · ${ev.hours ? prettyHours(ev.hours) : tr("permanent")}`
       : formatSchedule(ev);
     const descText = ev.permanent ? "" : (ev.description || "");
     card.innerHTML = `<div class="event-main">
@@ -741,7 +829,7 @@ function render() {
       <p class="event-meta"><span>${esc(whenText)}</span><span class="dot">·</span>
         <a class="event-dist" target="_blank" rel="noopener" title="Open in Google Maps" href="${esc(mapsUrl(ev))}">${ev.distance_km} km${ev.direction ? " " + esc(ev.direction) : ""}</a>${ev.locality ? `<span>· ${esc(ev.locality)}</span>` : ""}</p>
       ${descText ? `<p class="event-desc">${esc(descText)}</p>` : ""}
-    </div><div class="event-tags"><span class="type-tag">${esc(type.label)}</span></div>`;
+    </div><div class="event-tags"><span class="type-tag">${esc(tr(type.label))}</span></div>`;
     plan.actions(card.querySelector(".event-main"), ev);
     showTickets(card.querySelector(".event-main"), ev);
     const tagWrap = card.querySelector(".event-tags");
@@ -749,7 +837,7 @@ function render() {
       const on = ev.tags.includes(tag);
       const b = document.createElement("button");
       b.className = "tag-btn"; b.dataset.tag = tag; b.classList.toggle("on", on);
-      b.textContent = (on ? "✓ " : "+ ") + TAG_LABELS[tag];
+      b.textContent = (on ? "✓ " : "+ ") + tr(TAG_LABELS[tag]);
       b.onclick = () => toggleTag(ev, tag, b);
       tagWrap.appendChild(b);
     }
@@ -764,7 +852,7 @@ function toggleTag(ev, tag, btn) {
   if (next && !wasAuto) ov.add.push(tag); else if (!next && wasAuto) ov.remove.push(tag);
   if (!ov.add.length && !ov.remove.length) delete store.overrides[ev.id]; else store.overrides[ev.id] = ov;
   store.saveOverrides();
-  btn.classList.toggle("on", next); btn.textContent = (next ? "✓ " : "+ ") + TAG_LABELS[tag];
+  btn.classList.toggle("on", next); btn.textContent = (next ? "✓ " : "+ ") + tr(TAG_LABELS[tag]);
   render();
 }
 

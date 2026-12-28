@@ -10,6 +10,7 @@
 </head>
 <body>
   <div class="wrap">
+    <button id="language" type="button" style="float:right;color:var(--accent);border:1px solid currentColor;background:transparent;padding:.45rem .8rem;border-radius:.6rem;cursor:pointer">Deutsch</button>
     <header class="hero">
       <h1>📍 Local Events Finder</h1>
       <p>Find things to do near you. Pick a spot, set a range, and filter by the kind of thing you're in the mood for.</p>
@@ -137,6 +138,8 @@
     window.APP_HOME = {{ (settings.home or none) | tojson }};
     window.APP_RANGE = {{ settings.range_km | tojson }};
   </script>
+  <script src="i18n/de.js"></script>
+  <script src="i18n/language.js"></script>
   <script src="{{ url_for('search_ui') }}"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>

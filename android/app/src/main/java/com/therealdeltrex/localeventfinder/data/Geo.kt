@@ -70,6 +70,8 @@ class Geo(private val client: OkHttpClient) {
     }
 
     /** Geocode an address/place name into coordinates (cached). */
+    internal fun cached(query: String) = query.trim().lowercase() in cache
+
     suspend fun geocode(query: String): Place? {
         val q = query.trim()
         if (q.isEmpty()) return null

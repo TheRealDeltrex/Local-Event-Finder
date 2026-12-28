@@ -27,7 +27,7 @@ const tabs = setupResults(render, search);
 // ---------------------------------------------------------------- helpers
 function setStatus(msg, isError = false, busy = false) {
   statusEl.classList.toggle("error", isError);
-  statusEl.innerHTML = (busy ? '<span class="spinner"></span>' : "") + msg;
+  statusEl.innerHTML = (busy ? '<span class="spinner"></span>' : "") + statusText(msg);
 }
 
 function mapsUrl(ev) {
@@ -64,10 +64,10 @@ function loadTypeFilter() {
 
 // ---- date range (dual slider, day offsets within the 2-week window) ----
 function labelForDay(offset) {
-  if (offset <= 0) return "today";
-  if (offset === 1) return "tomorrow";
+  if (offset <= 0) return tr("today");
+  if (offset === 1) return tr("tomorrow");
   const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + offset);
-  return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  return d.toLocaleDateString(uiLocale, { weekday: "short", day: "numeric", month: "short" });
 }
 function updateDateUI() {
   const a = Number(dayMinEl.value), b = Number(dayMaxEl.value);
@@ -76,7 +76,7 @@ function updateDateUI() {
   dateFillEl.style.width = ((hi - lo) / viewWindow) * 100 + "%";
   dateLabelEl.textContent =
     lo === 0 && hi === viewWindow
-      ? (viewWindow >= 365 ? "next 12 months" : "next 2 weeks")
+      ? (viewWindow >= 365 ? tr("next 12 months") : tr("next 2 weeks"))
       : `${labelForDay(lo)} → ${labelForDay(hi)}`;
 }
 // Switch the date-slider span between 2 weeks and a year (client-side only).
@@ -112,13 +112,13 @@ function render() {
   const filtered = allEvents.filter((ev) => passesFilter(ev, filters, maxRange));
   const shown = plan.results(filtered, tabs);
   if (!shown.length && el("#saved-only").checked) {
-    el("#results").innerHTML = '<p class="empty">No favorites in this tab yet.</p>';
+    el("#results").innerHTML = '<p class="empty">' + tr("No favorites in this tab yet.") + '</p>';
     return;
   }
   if (!shown.length && !allEvents.length) return;
   if (shown.length === 0) {
     resultsEl.innerHTML =
-      '<p class="empty">Nothing matches these filters. Try widening the distance or date range, or turning on more types.</p>';
+      '<p class="empty">' + tr("Nothing matches these filters. Try widening the distance or date range, or turning on more types.") + '</p>';
     return;
   }
 
@@ -131,7 +131,7 @@ function render() {
     plan.actions(node.querySelector(".event-main"), ev);
     showTickets(node.querySelector(".event-main"), ev);
     node.querySelector(".event-when").textContent = ev.permanent
-      ? `${ev.category || "Place"} · ${ev.hours ? prettyHours(ev.hours) : "permanent"}`
+      ? `${tr(ev.category || "Place")} · ${ev.hours ? prettyHours(ev.hours) : tr("permanent")}`
       : formatSchedule(ev);
     const distEl = node.querySelector(".event-dist");
     if (ev.distance_km != null) {
@@ -146,7 +146,7 @@ function render() {
 
     const type = TYPE_BY_KEY[ev.type] || TYPE_BY_KEY.unknown || { label: "Unknown", color: "#757575" };
     const typeTag = node.querySelector(".type-tag");
-    typeTag.textContent = type.label;
+    typeTag.textContent = tr(type.label);
     typeTag.style.setProperty("--type-color", type.color);
     node.querySelector(".card").style.setProperty("--type-color", type.color);
 
@@ -158,7 +158,7 @@ function render() {
       btn.type = "button";
       const on = (ev.tags || []).includes(tag);
       btn.classList.toggle("on", on);
-      btn.textContent = (on ? "✓ " : "+ ") + (TAG_LABELS[tag] || tag);
+      btn.textContent = (on ? "✓ " : "+ ") + tr(TAG_LABELS[tag] || tag);
       btn.addEventListener("click", () => toggleTag(ev, tag, btn));
       tagWrap.appendChild(btn);
     }
@@ -177,7 +177,7 @@ async function toggleTag(ev, tag, btn) {
     ? Array.from(new Set([...(ev.tags || []), tag]))
     : (ev.tags || []).filter((t) => t !== tag);
   btn.classList.toggle("on", newState);
-  btn.textContent = (newState ? "✓ " : "+ ") + (TAG_LABELS[tag] || tag);
+  btn.textContent = (newState ? "✓ " : "+ ") + tr(TAG_LABELS[tag] || tag);
 
   try {
     await fetch(`/api/events/${ev.id}/tags`, {
