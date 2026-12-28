@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             LocalEventFinderTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    AppScreen(vm, ::requestDeviceLocation)
+                    LanguageProvider { switch -> AppScreen(vm, ::requestDeviceLocation, switch) }
                 }
             }
         }
@@ -83,7 +83,8 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
+fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit, switch: () -> Unit) {
+    val tr = LocalLanguage.current
     val state by vm.state.collectAsStateWithLifecycle()
     var showMap by rememberSaveable { mutableStateOf(false) }
     var calendar by rememberSaveable { mutableStateOf("") }
@@ -91,7 +92,7 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
     val saveCalendar = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/calendar")) { uri ->
         if (uri != null) runCatching {
             checkNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(calendar.toByteArray()) }
-        }.onFailure { android.widget.Toast.makeText(context, "Calendar export failed", android.widget.Toast.LENGTH_LONG).show() }
+        }.onFailure { android.widget.Toast.makeText(context, tr("Calendar export failed"), android.widget.Toast.LENGTH_LONG).show() }
     }
     var locName by rememberSaveable { mutableStateOf("") }
 
@@ -117,11 +118,12 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        TextButton(onClick = switch, modifier = Modifier.align(Alignment.End)) { Text(if (tr.de) "English" else "Deutsch") }
         Text("📍 Local Events Finder", style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         Text(
-            "Find things to do near you. Pick a spot, set a range, and filter by the kind of thing you're in the mood for.",
+            tr("Find things to do near you. Pick a spot, set a range, and filter by the kind of thing you're in the mood for."),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -131,7 +133,7 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
         OutlinedTextField(
             value = locName,
             onValueChange = { locName = it },
-            label = { Text("Town or city (e.g. Cologne)") },
+            label = { Text(tr("Town or city (e.g. Cologne)")) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -140,17 +142,17 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = ::useLocation, modifier = Modifier.weight(1f)) {
-                Text("📡 Use my location")
+                Text(tr("📡 Use my location"))
             }
             Button(
                 onClick = { vm.searchByName(locName) },
                 enabled = !state.loading,
                 modifier = Modifier.weight(1f),
-            ) { Text("Search") }
+            ) { Text(tr("Search")) }
         }
 
         Spacer(Modifier.height(12.dp))
-        Text("Range: ${state.rangeKm} km", color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Text(tr("Range:") + " ${state.rangeKm} km", color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium)
         Slider(
             value = state.rangeKm.toFloat(),
@@ -161,35 +163,35 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
 
         if (state.needsExpansion) {
             OutlinedButton(onClick = vm::expandSearch, enabled = !state.loading) {
-                Text("Results cover ${state.searchedKm} km · Search ${state.rangeKm} km")
+                Text(tr("Results cover") + " ${state.searchedKm} km · " + tr("Search") + " ${state.rangeKm} km")
             }
         }
         val places = state.events.count { it.permanent }
         TabRow(selectedTabIndex = if (state.showPermanent) 1 else 0) {
             Tab(selected = !state.showPermanent, onClick = { vm.setShowPermanent(false) },
-                text = { Text("Scheduled events (${state.events.size - places})") })
+                text = { Text(tr("Scheduled events") + " (${state.events.size - places})") })
             Tab(selected = state.showPermanent, onClick = { vm.setShowPermanent(true) },
-                text = { Text("Permanent places ($places)") })
+                text = { Text(tr("Permanent places") + " ($places)") })
         }
         if (!state.showPermanent) {
-            Text("Admission", style = MaterialTheme.typography.bodyMedium)
+            Text(tr("Admission"), style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Admission.values().forEach { option ->
                     FilterChip(
                         selected = state.admission == option,
                         onClick = { vm.setAdmission(option) },
-                        label = { Text(option.label) },
+                        label = { Text(tr(option.label)) },
                     )
                 }
             }
             // ---- date window (drag both ends) ----
-            Text("When: ${dateRangeLabel(state.dayMin, state.dayMax, state.viewWindowDays)}",
+            Text(tr("When:") + " " + dateRangeLabel(state.dayMin, state.dayMax, state.viewWindowDays, tr),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("Today" to (0 to 0), "Tomorrow" to (1 to 1),
                     "This weekend" to weekend(), "Next 7 days" to (0 to 6)).forEach { (label, span) ->
-                    TextButton(onClick = { vm.setDayRange(span.first, span.second) }) { Text(label) }
+                    TextButton(onClick = { vm.setDayRange(span.first, span.second) }) { Text(tr(label)) }
                 }
             }
             RangeSlider(
@@ -204,18 +206,18 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
                     onCheckedChange = { vm.setExtended(it) },
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Show up to 1 year ahead", style = MaterialTheme.typography.bodySmall,
+                Text(tr("Show up to 1 year ahead"), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
         // ---- type filters (coloured like the type tags) ----
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Types", style = MaterialTheme.typography.bodyMedium,
+            Text(tr("Types"), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { vm.setAllTypesShown(true) }) { Text("All") }
-            TextButton(onClick = { vm.setAllTypesShown(false) }) { Text("None") }
+            TextButton(onClick = { vm.setAllTypesShown(true) }) { Text(tr("All")) }
+            TextButton(onClick = { vm.setAllTypesShown(false) }) { Text(tr("None")) }
         }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -227,7 +229,7 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
                 FilterChip(
                     selected = shown,
                     onClick = { vm.setTypeShown(type.key, !shown) },
-                    label = { Text(type.label) },
+                    label = { Text(tr(type.label)) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = color,
                         selectedLabelColor = Color.White,
@@ -248,7 +250,7 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
             FilterChip(
                 selected = state.onlyKids,
                 onClick = { vm.setOnlyKids(!state.onlyKids) },
-                label = { Text("Only kid friendly") },
+                label = { Text(tr("Only kid friendly")) },
             )
         }
 
@@ -258,11 +260,11 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
             }
-            Text(state.status, style = MaterialTheme.typography.bodySmall,
+            Text(tr.status(state.status), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(
-            "⏳ A search can take a minute or two — it checks several event sources and OpenStreetMap.",
+            tr("⏳ A search can take a minute or two — it checks several event sources and OpenStreetMap."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
@@ -274,15 +276,15 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
         val visible = state.visible
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = state.savedOnly, onClick = { vm.showSaved(!state.savedOnly) },
-                label = { Text("★ Favorites (${state.favorites.size})") })
-            FilterChip(selected = showMap, onClick = { showMap = !showMap }, label = { Text("Map") })
+                label = { Text(tr("★ Favorites (") + "${state.favorites.size})") })
+            FilterChip(selected = showMap, onClick = { showMap = !showMap }, label = { Text(tr("Map")) })
         }
-        if (state.savedOnly) Text("Saved listings for this tab, across searches. Filters are paused. Distances are from the original search.",
+        if (state.savedOnly) Text(tr("Saved listings for this tab, across searches. Filters are paused. Distances are from the original search."),
             style = MaterialTheme.typography.bodySmall)
         if (showMap) ResultMap(state, visible, vm::searchByCoords)
         if ((state.savedOnly || state.events.isNotEmpty()) && visible.isEmpty()) {
             Text(
-                if (state.savedOnly) "No favorites in this tab yet." else "Nothing matches these filters. Widen the range or turn on more types.",
+                if (state.savedOnly) tr("No favorites in this tab yet.") else tr("Nothing matches these filters. Widen the range or turn on more types."),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 24.dp).fillMaxWidth(),
             )
@@ -301,7 +303,7 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
 
         Spacer(Modifier.height(20.dp))
         Text(
-            "Local Events Finder v${BuildConfig.VERSION_NAME} · Created by Deltrex",
+            "Local Events Finder v${BuildConfig.VERSION_NAME} · " + tr("Created by Deltrex"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -312,6 +314,7 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
 
 @Composable
 private fun EventCard(ev: Event, saved: Boolean, save: () -> Unit, export: (String) -> Unit, onToggleTag: (String) -> Unit) {
+    val tr = LocalLanguage.current
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -329,17 +332,17 @@ private fun EventCard(ev: Event, saved: Boolean, save: () -> Unit, export: (Stri
             )
             Spacer(Modifier.height(4.dp))
             Row {
-                TextButton(onClick = save) { Text(if (saved) "★ Saved" else "☆ Save") }
+                TextButton(onClick = save) { Text(if (saved) tr("★ Saved") else tr("☆ Save")) }
                 remember(ev) { ev.calendarFile() }?.let { file ->
-                    TextButton(onClick = { export(file) }) { Text("Add to calendar") }
+                    TextButton(onClick = { export(file) }) { Text(tr("Add to calendar")) }
                 }
             }
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             val small = MaterialTheme.typography.bodySmall
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (ev.permanent) "${ev.category.ifEmpty { "Place" }} · permanent"
-                    else (if (ev.postponed) "Postponed · " else "") + formatWhenRange(ev.start, ev.end),
+                    if (ev.permanent) tr(ev.category.ifEmpty { "Place" }) + " · " + tr("permanent")
+                    else (if (ev.postponed) tr("Postponed") + " · " else "") + formatWhenRange(ev.start, ev.end, tr),
                     style = small, color = muted,
                 )
                 ev.distanceKm?.let { km ->
@@ -361,7 +364,7 @@ private fun EventCard(ev: Event, saved: Boolean, save: () -> Unit, export: (Stri
             if (!ev.permanent) {
                 ev.tickets.ifEmpty { listOf(Ticket()) }.forEach { ticket ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(ticket.label(), style = small, modifier = Modifier.weight(1f))
+                        Text(tr.price(ticket.label()), style = small, modifier = Modifier.weight(1f))
                         if (ticket.url.isNotEmpty()) {
                             TextButton(onClick = { runCatching { uriHandler.openUri(ticket.url) } }) {
                                 Text("Tickets")
@@ -395,7 +398,7 @@ private fun EventCard(ev: Event, saved: Boolean, save: () -> Unit, export: (Stri
                 val type = Tagging.typeInfo(ev.type)
                 Surface(color = Color(type.color), shape = MaterialTheme.shapes.small) {
                     Text(
-                        type.label,
+                        tr(type.label),
                         color = Color.White,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -406,7 +409,7 @@ private fun EventCard(ev: Event, saved: Boolean, save: () -> Unit, export: (Stri
                     val color = KidsYellow
                     AssistChip(
                         onClick = { onToggleTag(tag) },
-                        label = { Text((if (on) "✓ " else "+ ") + (Tagging.TAG_LABELS[tag] ?: tag)) },
+                        label = { Text((if (on) "✓ " else "+ ") + tr(Tagging.TAG_LABELS[tag] ?: tag)) },
                         colors = if (on) AssistChipDefaults.assistChipColors(
                             containerColor = color, labelColor = Color(0xFF10121A)
                         ) else AssistChipDefaults.assistChipColors(),
@@ -418,21 +421,21 @@ private fun EventCard(ev: Event, saved: Boolean, save: () -> Unit, export: (Stri
 }
 
 /** Format an ISO-8601 start string for display; falls back to the raw text. */
-private fun formatWhen(iso: String): String {
-    if (iso.isBlank()) return "Date TBC"
+private fun formatWhen(iso: String, tr: Language): String {
+    if (iso.isBlank()) return tr("Date TBC")
     val dt = parseDate(iso) ?: return iso
     val fmt = if (iso.length == 10) DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
         else DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-    return dt.format(fmt)
+    return dt.format(fmt.withLocale(tr.locale))
 }
 
-private fun formatWhenRange(start: String, end: String): String {
-    val base = formatWhen(start)
+private fun formatWhenRange(start: String, end: String, tr: Language): String {
+    val base = formatWhen(start, tr)
     val s = parseDate(start) ?: return base
     val e = parseDate(end) ?: return base
     if (!e.isAfter(s)) return base
-    if (s.toLocalDate() != e.toLocalDate()) return base + " – " + formatWhen(end)
-    return base + " – " + e.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+    if (s.toLocalDate() != e.toLocalDate()) return base + " – " + formatWhen(end, tr)
+    return base + " – " + e.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(tr.locale))
 }
 
 /** Lightly tidy an OSM opening_hours string for display. */
@@ -450,15 +453,15 @@ private fun openMaps(context: android.content.Context, ev: Event) {
 }
 
 /** Friendly label for the selected day window, e.g. "today → Sat, 2 Aug". */
-private fun dateRangeLabel(dayMin: Int, dayMax: Int, viewWindowDays: Int): String {
+private fun dateRangeLabel(dayMin: Int, dayMax: Int, viewWindowDays: Int, tr: Language): String {
     if (dayMin <= 0 && dayMax >= viewWindowDays) {
-        return if (viewWindowDays >= 365) "next 12 months" else "next 2 weeks"
+        return if (viewWindowDays >= 365) tr("next 12 months") else tr("next 2 weeks")
     }
     fun lbl(off: Int): String = when {
-        off <= 0 -> "today"
-        off == 1 -> "tomorrow"
+        off <= 0 -> tr("today")
+        off == 1 -> tr("tomorrow")
         else -> java.time.LocalDate.now().plusDays(off.toLong())
-            .format(DateTimeFormatter.ofPattern("EEE, d MMM"))
+            .format(DateTimeFormatter.ofPattern("EEE, d MMM", tr.locale))
     }
     return "${lbl(dayMin)} → ${lbl(dayMax)}"
 }

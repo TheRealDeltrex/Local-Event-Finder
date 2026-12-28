@@ -9,6 +9,12 @@ numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.0]
+
+- Add German and English interface selection on the website, in Flask and on Android.
+- Read local iCalendar feeds for Beilngries and Nennslingen and municipal listings
+  for Bückeburg. Apply the existing distance and date filters to local listings.
+
 ## [1.4.0]
 
 - Explore results on a map, group nearby markers and search around the map center.

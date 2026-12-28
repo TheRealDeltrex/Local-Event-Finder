@@ -20,7 +20,7 @@ from urllib.parse import quote
 import requests
 from bs4 import BeautifulSoup
 
-from . import geo, tagging, listings
+from . import geo, tagging, listings, municipal
 from .places import fetch_places, nearby_localities
 from .models import Event, event_id
 
@@ -276,7 +276,7 @@ def fetch(url: str) -> Optional[str]:
             timeout=25,
         )
         if resp.status_code == 200:
-            return resp.text
+            return resp.content.decode("utf-8-sig", "replace") if url.endswith(".ics") else resp.text
     except requests.RequestException:
         return None
     return None
@@ -352,11 +352,14 @@ def run_search(
     for src in enabled:
         if "allevents.in" in src.get("url", ""):
             continue
+        region = next((r for r in municipal.CALENDARS if r[3] == src["url"]), None)
+        if region and geo.haversine_km(origin_lat, origin_lon, region[1], region[2]) > range_km + 15:
+            continue
         html = fetch(build_source_url(src["url"], place))
         if html is None:
             log.append(f"{src['name']}: could not fetch")
             continue
-        found = extract_events(html, src["name"])
+        found = municipal.parse_city(html, region[0]) if region else extract_events(html, src["name"])
         log.append(f"{src['name']}: {len(found)} event(s) with structured data")
         for ev in found:
             collected.setdefault(ev.id, ev)
@@ -368,6 +371,7 @@ def run_search(
             collected.setdefault(ev.id, ev)
 
     results: list[Event] = []
+    municipal_queries = {}
     dropped_old = 0
     for ev in collected.values():
         if not _within_window(ev, now, window_days):
@@ -378,7 +382,14 @@ def run_search(
             query = ev.address or ev.locality
             if not query:
                 continue
-            loc = geo.geocode(query, cache=geocode_cache)
+            if ev.source in {r[0] for r in municipal.CALENDARS} and query.lower() not in geocode_cache:
+                if query not in municipal_queries:
+                    if len(municipal_queries) >= 12:
+                        continue
+                    municipal_queries[query] = geo.geocode(query, cache=geocode_cache)
+                loc = municipal_queries[query]
+            else:
+                loc = geo.geocode(query, cache=geocode_cache)
             if loc is None:
                 continue
             ev.lat, ev.lon = loc.lat, loc.lon

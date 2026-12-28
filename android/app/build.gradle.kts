@@ -24,7 +24,7 @@ val appVersionCode = appVersion.split(".").map { it.toInt() }
 android {
     namespace = "com.therealdeltrex.localeventfinder"
     compileSdk = 34
-    sourceSets.getByName("main").assets.srcDir("../../docs/map")
+    sourceSets.getByName("main").assets.srcDirs("../../docs/map", "../../docs/i18n")
     sourceSets.getByName("test").resources.srcDir("../../tests/fixtures")
 
     defaultConfig {

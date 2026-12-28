@@ -13,6 +13,8 @@ import os
 import threading
 from typing import Any
 
+from .municipal import CALENDARS
+
 _lock = threading.Lock()
 
 DEFAULT_SOURCES = [
@@ -34,7 +36,7 @@ DEFAULT_SOURCES = [
     {"name": "AllEvents · Comedy", "url": "https://allevents.in/{city_lower}/comedy", "enabled": True},
     {"name": "AllEvents · Arts", "url": "https://allevents.in/{city_lower}/arts", "enabled": True},
     {"name": "AllEvents · Nightlife", "url": "https://allevents.in/{city_lower}/nightlife", "enabled": True},
-]
+] + [{"name": city, "url": url, "enabled": True} for city, _, _, url in CALENDARS]
 
 
 class Store:

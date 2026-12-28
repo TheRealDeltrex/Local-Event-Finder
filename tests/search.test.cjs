@@ -6,11 +6,12 @@ const { execFileSync } = require("node:child_process");
 const { JSDOM } = require("jsdom");
 const read = path => readFileSync(path, "utf8");
 
-function load(browser) {
+function load(browser, language = "en") {
   const html = browser ? read("docs/app.html") : execFileSync("python", ["-c",
     "import app,sys; sys.stdout.buffer.write(app.app.test_client().get('/').data)"]);
   const dom = new JSDOM(html, { url: "https://example.org/", runScripts: "outside-only" });
   const { window } = dom;
+  window.localStorage.setItem("lef_language", language);
   window.localStorage.setItem("lef_geo", '{"venue":null}');
   for (const script of window.document.scripts) {
     const path = new URL(script.src || window.location).pathname;
@@ -164,3 +165,35 @@ test("map groups nearby markers and removes stale results", () => {
   assert.equal(box.querySelector(".pin"), null);
   w.close();
 });
+
+test("municipal feeds handle folded lines, German time and exclusive date ends", () => {
+  const w = load(true);
+  const items = w.cityEvents(read("tests/fixtures/municipal.ics"), "Beilngries");
+  assert.equal(items.length, 2);
+  assert.equal(items[0].title, "Jazz, Folk und Klassik");
+  assert.equal(items[0].lat, 49.035);
+  assert.equal(items[0].start, "2030-06-01T17:00:00.000Z");
+  assert.equal(items[1].end, "2030-12-31");
+  const rows = w.cityEvents(read("tests/fixtures/municipal.html"), "Bückeburg");
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].start, "2030-01-15T09:00:00.000Z");
+  assert.equal(rows[0].end, "2030-01-15T11:00:00.000Z");
+  assert.equal(rows[1].end, "2030-04-05");
+  w.close();
+});
+
+for (const browser of [true,false]) {
+  test((browser ? "Pages" : "Flask") + " German labels and admission", () => {
+    const w = load(browser,"de");
+    const doc = w.document;
+    assert.equal(doc.documentElement.lang, "de");
+    assert.equal(doc.getElementById("btn-search").textContent, "Suchen");
+    assert.equal(doc.getElementById("events-tab").textContent, "Veranstaltungen");
+    assert.equal(doc.getElementById("date-label").textContent, "nächste 2 Wochen");
+    assert.ok(doc.body.textContent.includes("Musik"));
+    const card = doc.createElement("div");
+    w.showTickets(card, {tickets:[{low:9.5,currency:"EUR",availability:"InStock"}]});
+    assert.match(card.textContent, /9,5 EUR · Verfügbar/);
+    w.close();
+  });
+}

@@ -41,6 +41,11 @@ def index():
     )
 
 
+@app.get("/i18n/<path:filename>")
+def translation_asset(filename):
+    return send_from_directory("docs/i18n", filename)
+
+
 @app.get("/map/<path:filename>")
 def map_asset(filename):
     return send_from_directory("docs/map", filename)
