@@ -90,6 +90,16 @@
         <button type="button" class="link-btn" id="clear-cache" hidden>Clear cache</button>
       </div>
       <small id="cache-info" aria-live="polite"></small>
+      <details class="saved-searches">
+        <summary>Saved searches</summary>
+        <div class="plan-actions">
+          <input id="search-name" type="text" maxlength="60" placeholder="Search name (optional)" />
+          <button type="button" class="btn ghost" id="save-search">Save search</button>
+        </div>
+        <small>Alerts check new matches when this area refreshes. Dates are relative to today.</small>
+        <div id="rules"></div>
+      </details>
+      <p role="status" id="alerts"></p>
       <p id="status" class="status" role="status"></p>
       <p class="muted small" style="margin:.3rem 0 0">
         ⏳ A search can take a minute or two — it checks several event sources and OpenStreetMap.
@@ -99,6 +109,8 @@
     <div class="plan-actions panel">
       <label class="chip-toggle"><input type="checkbox" id="saved-only"/><span>★ Favorites (<b id="saved-count">0</b>)</span></label>
       <label class="chip-toggle"><input type="checkbox" id="show-map"/><span>Map</span></label>
+      <label class="chip-toggle"><input type="checkbox" id="for-you"/><span>Show favorite categories first</span></label>
+      <small id="rank-note" hidden>Save listings to personalize the order.</small>
       <small id="saved-note" hidden>Saved listings for this tab, across searches. Filters are paused. Distances are from the original search.</small>
     </div>
     <div id="map-panel" hidden>
@@ -147,6 +159,7 @@
   <script src="i18n/de.js"></script>
   <script src="i18n/language.js"></script>
   <script src="{{ url_for('search_ui') }}"></script>
+  <script src="personal.js"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

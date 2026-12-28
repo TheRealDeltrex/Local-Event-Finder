@@ -878,7 +878,7 @@ async function search(resolver, refreshKm) {
       return;
     }
     allEvents = rows;
-    recent.save(place,range,rows);
+    if (recent.save(place,range,rows)) checkAlerts(recent.current());
     plan.searched(place, allEvents);
     tabs.searched(range, place, allEvents);
     el("#log").innerHTML = log.map((l) => `<li>${esc(l)}</li>`).join("");
@@ -941,6 +941,7 @@ const recent = recentSearch((place, km) => search(() => place, km), (place, km, 
   tabs.searched(km, place, events);
   render();
 });
+const checkAlerts = personalSearch(recent, (place, km) => search(() => place, km));
 recent.check();
 if ("serviceWorker" in navigator)
   navigator.serviceWorker.register("sw.js?v=" + APP_VERSION).catch(() => {});

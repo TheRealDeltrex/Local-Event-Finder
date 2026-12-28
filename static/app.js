@@ -218,7 +218,7 @@ async function search(payload, refreshKm) {
       return;
     }
     allEvents = data.events || [];
-    recent.save(data.place,data.range_km,allEvents);
+    if (recent.save(data.place,data.range_km,allEvents)) checkAlerts(recent.current());
     plan.searched(data.place, allEvents);
     tabs.searched(data.range_km, payload, allEvents);
     logEl.innerHTML = (data.log || []).map((l) => `<li>${escapeHtml(l)}</li>`).join("");
@@ -326,4 +326,5 @@ const recent = recentSearch((place, km) => search({lat:place.lat,lon:place.lon},
   tabs.searched(km, place, events);
   render();
 });
+const checkAlerts = personalSearch(recent, (place, km) => search({lat:place.lat,lon:place.lon}, km));
 recent.check();

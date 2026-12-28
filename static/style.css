@@ -198,3 +198,10 @@ footer.credit a { color: var(--accent); }
 .plan-actions [aria-pressed=true] {color:var(--kids);border-color:currentColor}
 #map-frame {display:block;width:100%;height:clamp(280px,46vh,520px);border:0;border-radius:12px;margin-bottom:.6rem}
 #saved-note {color:var(--muted)}
+
+.saved-searches {margin-top:1rem}
+.saved-searches summary {color:var(--accent);cursor:pointer}
+#search-name {min-width:0;max-width:100%;padding:.55rem;border:1px solid var(--border);border-radius:.5rem;background:var(--surface-2);color:var(--text)}
+#rules button {white-space:normal;overflow-wrap:anywhere}
+#alerts:empty {display:none}
+#alerts,.recommendation {color:var(--accent);font-size:.9rem}

@@ -57,6 +57,33 @@ class SearchTest {
         assertEquals("2030-04-05", rows.last().end)
     }
 
+    @Test fun savedSearchAlerts() {
+        val place = Place(52.0, 9.0, "Test")
+        val first = RecentSearch(place, 10, listOf(event), 0)
+        val rule = SavedSearch("a", "Jazz", place, 5, setOf("sport"), false, false, Admission.ALL, 0, 14, 14)
+        val (baseline, silent) = rule.check(first)
+        assertTrue(silent.isEmpty())
+        val enabled = baseline.copy(alerts = true)
+        val new = event.copy(id = "2")
+        val second = first.copy(events = listOf(event, new, event.copy(id = "3", type = "sport"),
+            event.copy(id = "4", distanceKm = 7.0), event.copy(id = "5", permanent = true)))
+        val (next, fresh) = enabled.check(second)
+        assertEquals(listOf(new), fresh)
+        assertTrue(next.check(second).second.isEmpty())
+        assertTrue(enabled.check(second.copy(place = place.copy(lat = 51.0))).second.isEmpty())
+        assertTrue(enabled.check(second.copy(km = 2)).second.isEmpty())
+        assertEquals(5, rule.applyTo(UiState()).rangeKm)
+    }
+
+    @Test fun localRanking() {
+        val jazz = event.copy(type = "music")
+        val rows = listOf(event.copy(id = "2", type = "sport"), jazz)
+        val state = UiState(events = rows, favorites = listOf(jazz.copy(id = "3")))
+        assertEquals(rows, state.visible)
+        assertEquals(jazz, state.copy(personalized = true).visible.first())
+        assertEquals(1, state.copy(personalized = true, hiddenTypes = setOf("music")).visible.size)
+    }
+
     @Test fun refreshInterval() {
         val recent = RecentSearch(Place(52.0, 9.0, "Test"), 10, listOf(event), 1000)
         assertFalse(recent.due(1001, 0))

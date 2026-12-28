@@ -52,6 +52,11 @@ def map_asset(filename):
     return send_from_directory("docs/map", filename)
 
 
+@app.get("/personal.js")
+def personal_script():
+    return send_from_directory("docs", "personal.js")
+
+
 @app.get("/search-ui.js")
 def search_ui():
     return send_from_directory("docs", "search-ui.js")

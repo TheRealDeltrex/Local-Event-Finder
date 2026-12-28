@@ -209,7 +209,10 @@ function planner(render, searchHere) {
       if (next.size) persist(next);
     },
     results(filtered, tabs) {
-      const rows = saved.checked ? [...favorites.values()].filter(tabs.accepts) : filtered;
+      const ranked = byId("for-you").checked && !saved.checked;
+      byId("rank-note").hidden = !ranked || favorites.size > 0;
+      const rows = saved.checked ? [...favorites.values()].filter(tabs.accepts)
+        : ranked ? favoriteOrder(filtered, favorites.values()) : filtered;
       byId("saved-count").textContent = favorites.size;
       byId("saved-note").hidden = !saved.checked;
       byId("map-panel").hidden = !mapToggle.checked;
@@ -224,6 +227,13 @@ function planner(render, searchHere) {
       return rows;
     },
     actions(container, ev) {
+      if (!saved.checked && byId("for-you").checked && ev.type !== "unknown" &&
+          !favorites.has(ev.id) && [...favorites.values()].some(f => f.type === ev.type)) {
+        const reason = document.createElement("div");
+        reason.className = "recommendation";
+        reason.textContent = tr("Based on your favorites");
+        container.append(reason);
+      }
       const row = document.createElement("div");
       row.className = "plan-actions";
       const button = document.createElement("button");
@@ -320,6 +330,7 @@ function recentSearch(repeat, display) {
       controls();
       try { localStorage.setItem(key, JSON.stringify(last)); }
       catch { info.textContent += " · " + tr("Not saved offline"); }
+      return true;
     },
     preview(place, km, events) {
       if (!events.length || (last && last.place.lat === place.lat && last.place.lon === place.lon && last.km === km)) return;

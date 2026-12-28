@@ -42,6 +42,23 @@ Licensed GPL-3.0; what changed in each release is in the [changelog](CHANGELOG.m
 No accounts or API keys are needed. Tags stay on your device. Location searches
 contact mapping services and event sites. The browser version also uses a public proxy.
 
+## Personalization
+
+After a search, open **Saved searches** to name and save the current area, tab
+and filters. Tap the saved name to run it again. Date ranges are offsets from
+today. The saved location, filter settings and match history stay on this device.
+Remove the search to delete its settings and history.
+
+**Alerts** are off by default. When you enable them, the app checks for new
+matches on a completed search with the same center and at least the saved
+radius. It remembers the last 3,000 matching IDs per search. It shows an in-app
+notice and, if allowed, a system notification. Automatic refresh checks the latest
+area while open. Other areas are checked when you run them. No server monitors
+your searches while the app is closed.
+
+**Show favorite categories first** ranks results by how often you have saved
+that category. It preserves all filters and keeps the original order for ties.
+
 ## Results and refresh
 
 Early results appear as sources finish. The final list applies the complete
