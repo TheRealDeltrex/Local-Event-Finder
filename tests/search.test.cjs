@@ -48,6 +48,15 @@ for (const browser of [true, false]) {
     get("price-filter").dispatchEvent(new w.Event("change"));
     assert.doesNotMatch(get("results").textContent, /Concert/);
     get("places-tab").click();
+    get("results").querySelector(".plan-actions button").click();
+    assert.equal(JSON.parse(w.localStorage.getItem("lef_favorites_v1"))[0].title, "Garden");
+    get("saved-only").click();
+    assert.match(get("results").textContent, /Garden/);
+    get("results").querySelector(".plan-actions button").click();
+    assert.match(get("results").textContent, /No favorites/);
+    get("saved-only").click();
+    w.document.querySelector('[data-period="week"]').click();
+    assert.equal(get("day-max").value, "6");
     assert.equal(get("date-controls").hidden, true);
     assert.match(get("results").textContent, /Garden/);
     assert.doesNotMatch(get("results").textContent, /Concert/);
@@ -123,5 +132,35 @@ test("Pages parses nested offers and keeps separate times, venues and distances"
   assert.match(card.textContent, /17 .currency unknown. · Sold Out/);
   assert.equal(w.buildUrl("https://stayhappening.com/{city_lower}", {city:"Bad Oeynhausen"}),
     "https://stayhappening.com/bad-oeynhausen");
+  w.close();
+});
+
+test("calendar dates, line folding and weekend boundaries", () => {
+  const w = load(true);
+  const event = {id:"abc", title:"Jazz, Brass; Live " + "ü".repeat(90), start:"2030-12-30", end:"2030-12-31"};
+  const file = w.calendarFile(event);
+  assert.ok(file.includes("SUMMARY:Jazz\\, Brass\\; Live"));
+  assert.ok(file.includes("DTEND;VALUE=DATE:20310101"));
+  assert.ok(file.split("\r\n").every(line => Buffer.byteLength(line) <= 75));
+  assert.ok(w.calendarFile({...event,start:"2030-01-02T18:30+02:00"}).includes("DTSTART:20300102T163000Z"));
+  assert.equal(w.calendarFile({...event, permanent:true}), "");
+  assert.deepEqual([...w.quickDates("weekend", 0)], [0,0]);
+  assert.deepEqual([...w.quickDates("weekend", 5)], [1,2]);
+  w.close();
+});
+
+test("map groups nearby markers and removes stale results", () => {
+  const dom = new JSDOM(read("docs/map/frame.html"), {runScripts:"outside-only"});
+  const w = dom.window;
+  w.SVGSVGElement.prototype.createSVGRect = () => ({});
+  const box = w.document.getElementById("map");
+  Object.defineProperties(box,{clientWidth:{value:640}, clientHeight:{value:360}});
+  for (const f of ["leaflet.js","frame.js"])
+    new (require("node:vm").Script)(read("docs/map/"+f)).runInContext(dom.getInternalVMContext());
+  const point = {title:"Show",lat:52,lon:9,color:"#fff"};
+  w.updateMap({points:[point,point],center:[52,9],km:5});
+  assert.equal(box.querySelector(".pin").textContent, "2");
+  w.updateMap({points:[]});
+  assert.equal(box.querySelector(".pin"), null);
   w.close();
 });

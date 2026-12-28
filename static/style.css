@@ -192,3 +192,9 @@ footer.credit a { color: var(--accent); }
 }
 .ticket-info { font-size: .9rem; margin-top: .5rem; overflow-wrap: anywhere; }
 .ticket-info a { margin-inline-start: .65rem; color: var(--accent); }
+
+.plan-actions {display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin:.65rem 0}
+.plan-actions a {color:var(--accent);font-size:.9rem}
+.plan-actions [aria-pressed=true] {color:var(--kids);border-color:currentColor}
+#map-frame {display:block;width:100%;height:clamp(280px,46vh,520px);border:0;border-radius:12px;margin-bottom:.6rem}
+#saved-note {color:var(--muted)}

@@ -125,3 +125,127 @@ function showTickets(container, ev) {
   }
   container.append(block);
 }
+
+function quickDates(key, day = new Date().getDay()) {
+  const saturday = (6 - day + 7) % 7;
+  const weekend = day === 0 ? [0, 0] : [saturday, saturday + 1];
+  return { today: [0, 0], tomorrow: [1, 1], weekend, week: [0, 6] }[key];
+}
+
+function calendarFile(ev) {
+  const start = localDate(ev.start), end = localDate(ev.end);
+  if (ev.permanent || ev.postponed || isNaN(start)) return "";
+  const escape = s => String(s).replace(/\\/g, "\\\\").replace(/\r\n?|\n/g, "\\n").replace(/[,;]/g, "\\$&");
+  const utc = d => d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+  const day = d => [d.getFullYear(), d.getMonth()+1, d.getDate()].map(x => String(x).padStart(2,"0")).join("");
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Local Events Finder//EN", "BEGIN:VEVENT",
+    "UID:" + escape(ev.id) + "@local-event-finder", "DTSTAMP:" + utc(new Date()), "SUMMARY:" + escape(ev.title)];
+  if (ev.start.length === 10) {
+    const until = end >= start ? end : new Date(start);
+    until.setDate(until.getDate()+1);
+    lines.push("DTSTART;VALUE=DATE:" + day(start), "DTEND;VALUE=DATE:" + day(until));
+  } else {
+    lines.push("DTSTART:" + utc(start));
+    if (ev.end?.length === 10) end.setDate(end.getDate()+1);
+    if (end > start) lines.push("DTEND:" + utc(end));
+  }
+  if (ev.address) lines.push("LOCATION:" + escape(ev.address));
+  if (webLink(ev.url)) lines.push("URL:" + webLink(ev.url));
+  lines.push("END:VEVENT", "END:VCALENDAR");
+  return lines.map(line => {
+    let out = "", bytes = 0;
+    for (const c of line) {
+      const n = encodeURIComponent(c).split("%").length - 1 || 1;
+      if (bytes + n > 75) { out += "\r\n "; bytes = 1; }
+      out += c;
+      bytes += n;
+    }
+    return out;
+  }).join("\r\n") + "\r\n";
+}
+
+function planner(render, searchHere) {
+  const byId = id => document.getElementById(id);
+  const saved = byId("saved-only"), mapToggle = byId("show-map"), frame = byId("map-frame");
+  const key = "lef_favorites_v1";
+  let favorites = new Map(), center = null, data;
+  try {
+    const list = JSON.parse(localStorage.getItem(key) || "[]");
+    favorites = new Map(list.map(ev => [ev.id,ev]));
+  } catch { /* Corrupt or unavailable storage. */ }
+  function persist(next) {
+    try {
+      localStorage.setItem(key, JSON.stringify([...next.values()]));
+      favorites = next;
+    } catch { byId("status").textContent = "Could not save favorites on this device."; }
+  }
+  function updateMap() {
+    if (mapToggle.checked && frame.contentWindow?.updateMap) frame.contentWindow.updateMap(data);
+  }
+  frame.onload = updateMap;
+  saved.onchange = mapToggle.onchange = render;
+  byId("search-here").onclick = () => {
+    if (!frame.contentWindow?.mapCenter || byId("btn-search").disabled) return;
+    saved.checked = false;
+    searchHere(...frame.contentWindow.mapCenter());
+  };
+  for (const btn of document.querySelectorAll("[data-period]")) {
+    btn.onclick = () => {
+      const [a,b] = quickDates(btn.dataset.period);
+      byId("day-min").value = a;
+      byId("day-max").value = b;
+      updateDateUI();
+      render();
+    };
+  }
+  return {
+    searched(place, events) {
+      center = Number.isFinite(place?.lat) && Number.isFinite(place?.lon) ? [place.lat,place.lon] : null;
+      saved.checked = false;
+      const next = new Map(favorites);
+      for (const ev of events) if (next.has(ev.id)) next.set(ev.id, ev);
+      if (next.size) persist(next);
+    },
+    results(filtered, tabs) {
+      const rows = saved.checked ? [...favorites.values()].filter(tabs.accepts) : filtered;
+      byId("saved-count").textContent = favorites.size;
+      byId("saved-note").hidden = !saved.checked;
+      byId("map-panel").hidden = !mapToggle.checked;
+      if (mapToggle.checked) {
+        data = { center: saved.checked ? null : center, km: Number(byId("range").value),
+          de: document.documentElement.lang === "de",
+          points: rows.map(e => ({lat:e.lat,lon:e.lon,title:e.title,start:e.start,
+            color: TYPE_BY_KEY[e.type]?.color || "#627589"})) };
+        if (!frame.hasAttribute("src")) frame.src = frame.dataset.url;
+        updateMap();
+      }
+      return rows;
+    },
+    actions(container, ev) {
+      const row = document.createElement("div");
+      row.className = "plan-actions";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "tag-btn";
+      const active = favorites.has(ev.id);
+      button.textContent = active ? "★ Saved" : "☆ Save";
+      button.setAttribute("aria-pressed", active);
+      button.onclick = () => {
+        const next = new Map(favorites);
+        if (active) next.delete(ev.id); else next.set(ev.id,ev);
+        persist(next);
+        render();
+      };
+      if (ev.source !== "Sample") row.append(button);
+      const file = calendarFile(ev);
+      if (file && ev.source !== "Sample") {
+        const link = document.createElement("a");
+        link.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(file);
+        link.download = "event.ics";
+        link.textContent = "Add to calendar";
+        row.append(link);
+      }
+      container.append(row);
+    }
+  };
+}

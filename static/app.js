@@ -21,6 +21,7 @@ const dateLabelEl = el("#date-label");
 let viewWindow = 14;
 
 let allEvents = [];      // everything the last search returned
+const plan = planner(render, (lat, lon) => search({lat, lon}));
 const tabs = setupResults(render, search);
 
 // ---------------------------------------------------------------- helpers
@@ -108,10 +109,13 @@ function render() {
   const maxRange = Number(rangeEl.value);
   resultsEl.innerHTML = "";
 
-  const shown = allEvents.filter((ev) => passesFilter(ev, filters, maxRange));
-  if (allEvents.length === 0) {
-    return; // nothing searched yet, keep results empty
+  const filtered = allEvents.filter((ev) => passesFilter(ev, filters, maxRange));
+  const shown = plan.results(filtered, tabs);
+  if (!shown.length && el("#saved-only").checked) {
+    el("#results").innerHTML = '<p class="empty">No favorites in this tab yet.</p>';
+    return;
   }
+  if (!shown.length && !allEvents.length) return;
   if (shown.length === 0) {
     resultsEl.innerHTML =
       '<p class="empty">Nothing matches these filters. Try widening the distance or date range, or turning on more types.</p>';
@@ -124,6 +128,7 @@ function render() {
     const a = node.querySelector(".event-title a");
     a.textContent = ev.title;
     a.href = webLink(ev.url) || "#";
+    plan.actions(node.querySelector(".event-main"), ev);
     showTickets(node.querySelector(".event-main"), ev);
     node.querySelector(".event-when").textContent = ev.permanent
       ? `${ev.category || "Place"} · ${ev.hours ? prettyHours(ev.hours) : "permanent"}`
@@ -205,6 +210,7 @@ async function search(payload) {
       return;
     }
     allEvents = data.events || [];
+    plan.searched(data.place, allEvents);
     tabs.searched(data.range_km, payload, allEvents);
     logEl.innerHTML = (data.log || []).map((l) => `<li>${escapeHtml(l)}</li>`).join("");
     const near = data.place && data.place.label ? data.place.label.split(",").slice(0, 2).join(", ") : "you";

@@ -41,6 +41,21 @@ class SearchTest {
         assertTrue("https://stayhappening.com/bad-oeynhausen" in urls)
     }
 
+    @Test fun planner() {
+        val festival = event.copy(title = "Jazz, Brass; Live", start = "2030-12-30", end = "2030-12-31")
+        val file = checkNotNull(festival.calendarFile())
+        assertTrue(file.contains("DTEND;VALUE=DATE:20310101"))
+        assertTrue(file.contains("SUMMARY:Jazz\\, Brass\\; Live"))
+        assertTrue(checkNotNull(event.copy(start = "2030-01-02T18:30+02:00").calendarFile())
+            .contains("DTSTART:20300102T163000Z"))
+        assertNull(event.calendarFile())
+        assertNull(festival.copy(permanent = true).calendarFile())
+        assertEquals(0 to 0, weekend(java.time.LocalDate.parse("2026-03-29")))
+        val saved = UiState(savedOnly = true, favorites = listOf(event, event.copy(permanent = true)))
+        assertEquals(listOf(event), saved.visible)
+        assertTrue(saved.copy(showPermanent = true).visible.single().permanent)
+    }
+
     @Test fun schedule() {
         val now = ZonedDateTime.parse("2026-03-28T12:00:00+01:00[Europe/Berlin]")
         val festival = event.copy(start = "2026-03-25", end = "2026-03-30")

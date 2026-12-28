@@ -43,6 +43,8 @@ import com.therealdeltrex.localeventfinder.data.Event
 import com.therealdeltrex.localeventfinder.data.Tagging
 import com.therealdeltrex.localeventfinder.ui.theme.KidsYellow
 import com.therealdeltrex.localeventfinder.ui.theme.LocalEventFinderTheme
+import com.therealdeltrex.localeventfinder.data.calendarFile
+import com.therealdeltrex.localeventfinder.data.weekend
 import com.therealdeltrex.localeventfinder.data.parseDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -83,7 +85,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
+    var showMap by rememberSaveable { mutableStateOf(false) }
+    var calendar by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
+    val saveCalendar = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/calendar")) { uri ->
+        if (uri != null) runCatching {
+            checkNotNull(context.contentResolver.openOutputStream(uri)).use { it.write(calendar.toByteArray()) }
+        }.onFailure { android.widget.Toast.makeText(context, "Calendar export failed", android.widget.Toast.LENGTH_LONG).show() }
+    }
     var locName by rememberSaveable { mutableStateOf("") }
 
     val permLauncher = rememberLauncherForActivityResult(
@@ -177,6 +186,12 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
             Text("When: ${dateRangeLabel(state.dayMin, state.dayMax, state.viewWindowDays)}",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("Today" to (0 to 0), "Tomorrow" to (1 to 1),
+                    "This weekend" to weekend(), "Next 7 days" to (0 to 6)).forEach { (label, span) ->
+                    TextButton(onClick = { vm.setDayRange(span.first, span.second) }) { Text(label) }
+                }
+            }
             RangeSlider(
                 value = state.dayMin.toFloat()..state.dayMax.toFloat(),
                 onValueChange = { r -> vm.setDayRange(r.start.toInt(), r.endInclusive.toInt()) },
@@ -257,9 +272,17 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
 
         // ---- results ----
         val visible = state.visible
-        if (state.events.isNotEmpty() && visible.isEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = state.savedOnly, onClick = { vm.showSaved(!state.savedOnly) },
+                label = { Text("★ Favorites (${state.favorites.size})") })
+            FilterChip(selected = showMap, onClick = { showMap = !showMap }, label = { Text("Map") })
+        }
+        if (state.savedOnly) Text("Saved listings for this tab, across searches. Filters are paused. Distances are from the original search.",
+            style = MaterialTheme.typography.bodySmall)
+        if (showMap) ResultMap(state, visible, vm::searchByCoords)
+        if ((state.savedOnly || state.events.isNotEmpty()) && visible.isEmpty()) {
             Text(
-                "Nothing matches these filters. Widen the range or turn on more types.",
+                if (state.savedOnly) "No favorites in this tab yet." else "Nothing matches these filters. Widen the range or turn on more types.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 24.dp).fillMaxWidth(),
             )
@@ -269,7 +292,10 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
             modifier = Modifier.heightIn(max = 4000.dp),
         ) {
             items(visible, key = { it.id }) { ev ->
-                EventCard(ev) { tag -> vm.toggleTag(ev, tag) }
+                EventCard(ev, state.favorites.any { it.id == ev.id }, { vm.toggleFavorite(ev) }, {
+                    calendar = it
+                    saveCalendar.launch("event.ics")
+                }) { tag -> vm.toggleTag(ev, tag) }
             }
         }
 
@@ -285,7 +311,7 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit) {
 }
 
 @Composable
-private fun EventCard(ev: Event, onToggleTag: (String) -> Unit) {
+private fun EventCard(ev: Event, saved: Boolean, save: () -> Unit, export: (String) -> Unit, onToggleTag: (String) -> Unit) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -302,6 +328,12 @@ private fun EventCard(ev: Event, onToggleTag: (String) -> Unit) {
                 },
             )
             Spacer(Modifier.height(4.dp))
+            Row {
+                TextButton(onClick = save) { Text(if (saved) "★ Saved" else "☆ Save") }
+                remember(ev) { ev.calendarFile() }?.let { file ->
+                    TextButton(onClick = { export(file) }) { Text("Add to calendar") }
+                }
+            }
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             val small = MaterialTheme.typography.bodySmall
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -21,6 +21,11 @@ Licensed GPL-3.0; what changed in each release is in the [changelog](CHANGELOG.m
 - **Compare tickets** with the admission filter. Free and paid options can appear on
   the same listing. Unknown means no numeric price or explicit free admission was
   published. Check the booking link for current availability.
+- **Plan a visit** with date shortcuts and local favorites. Use the map to explore
+  filtered results or search around its center. Map tiles come from OpenStreetMap
+  when you open the map. Leaflet 1.9.4 is bundled under its [license](docs/map/LICENSE).
+- **Add to calendar** exports an iCalendar file for a dated event. Import it into
+  your calendar app. Saved listings remain available across searches on this device.
 - **Find places** you can visit any day, like museums, parks, pools and viewpoints, from
   OpenStreetMap, with opening hours where known.
 - **Stay in range**: everything is measured from you, with distance and compass direction, and
