@@ -84,6 +84,12 @@
         </label>
       </div>
 
+      <div class="plan-actions">
+        <label class="chip-toggle"><input type="checkbox" id="auto-refresh"/><span>Refresh every 3 hours while open</span></label>
+        <button type="button" class="link-btn" id="refresh" hidden>Refresh</button>
+        <button type="button" class="link-btn" id="clear-cache" hidden>Clear cache</button>
+      </div>
+      <small id="cache-info" aria-live="polite"></small>
       <p id="status" class="status" role="status"></p>
       <p class="muted small" style="margin:.3rem 0 0">
         ⏳ A search can take a minute or two — it checks several event sources and OpenStreetMap.

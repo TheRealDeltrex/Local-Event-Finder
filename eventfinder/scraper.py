@@ -327,7 +327,15 @@ def _within_window(ev: Event, now: datetime, days: int) -> bool:
     return not start or start.date() >= today
 
 
-def run_search(
+def run_search(*args, **kwargs) -> list[Event]:
+    """Compatibility entry point for callers that only need the final list."""
+    for final, rows in search_batches(*args, **kwargs):
+        if final:
+            return rows
+    return []
+
+
+def search_batches(
     place: dict,
     sources: list[dict],
     range_km: float,
@@ -335,7 +343,8 @@ def run_search(
     log: Optional[list] = None,
     window_days: int = 365,
     include_places: bool = True,
-) -> list[Event]:
+    previews: bool = False,
+) -> Iterable[tuple[bool, list[Event]]]:
     """Find things to do within ``range_km``: scheduled events happening in the
     next ``window_days`` days (plus undated/recurring listings), and permanent
     places you can visit any day (museums, parks, …)."""
@@ -348,6 +357,8 @@ def run_search(
     enabled = [s for s in sources if s.get("enabled", True)]
     collected: dict[str, Event] = {}
 
+    # Publish already located events without waiting for slower venue lookups.
+    preview = []
     # Non-AllEvents sources (e.g. Meetup) — queried by the origin city.
     for src in enabled:
         if "allevents.in" in src.get("url", ""):
@@ -361,8 +372,19 @@ def run_search(
             continue
         found = municipal.parse_city(html, region[0]) if region else extract_events(html, src["name"])
         log.append(f"{src['name']}: {len(found)} event(s) with structured data")
+        before = len(preview)
         for ev in found:
-            collected.setdefault(ev.id, ev)
+            if ev.id in collected:
+                continue
+            collected[ev.id] = ev
+            if previews and ev.lat is not None and ev.lon is not None and _within_window(ev, now, window_days):
+                distance = geo.haversine_km(origin_lat, origin_lon, ev.lat, ev.lon)
+                if distance <= range_km:
+                    ev.distance_km = round(distance, 1)
+                    _apply_manual(ev, manual)
+                    preview.append(ev)
+        if len(preview) > before:
+            yield False, list(preview)
 
     # AllEvents: query the origin city AND nearby towns within the radius, so a
     # remote location still finds events in neighbouring places.
@@ -412,11 +434,15 @@ def run_search(
 
     # Permanent places (museums, parks, galleries, …) you can visit any day.
     if include_places:
+        if previews and results:
+            yield False, list(results)
         places = fetch_places(origin_lat, origin_lon, range_km)
         added = 0
+        seen_ids = {e.id for e in results}
         for ev in places:
-            if ev.id in {e.id for e in results}:
+            if ev.id in seen_ids:
                 continue
+            seen_ids.add(ev.id)
             ev.distance_km = round(
                 geo.haversine_km(origin_lat, origin_lon, ev.lat, ev.lon), 1
             )
@@ -443,4 +469,4 @@ def run_search(
 
     results.sort(key=sort_key)
     log.append(f"{len(results)} thing(s) to do within {range_km:g} km")
-    return results
+    yield True, results

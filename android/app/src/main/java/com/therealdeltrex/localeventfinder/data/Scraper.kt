@@ -249,6 +249,7 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
         log: MutableList<String>,
         windowDays: Long = 365,
         includePlaces: Boolean = true,
+        preview: (List<Event>) -> Unit = {},
     ): List<Event> {
         val enabled = sources.filter { it.enabled }
         val collected = LinkedHashMap<String, Event>()
@@ -264,6 +265,14 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
             val found = extractEvents(html, src.name)
             log.add("${src.name}: ${found.size} event(s) with structured data")
             for (ev in found) collected.putIfAbsent(ev.id, ev)
+            val ready = collected.values.mapNotNull { ev ->
+                val lat = ev.lat ?: return@mapNotNull null
+                val lon = ev.lon ?: return@mapNotNull null
+                val km = Geo.haversineKm(place.lat, place.lon, lat, lon)
+                if (km > rangeKm || !ev.matchesDates(0, windowDays.toInt())) return@mapNotNull null
+                ev.copy(distanceKm = Math.round(km * 10) / 10.0, tags = effectiveTags(ev, overrides[ev.id]))
+            }
+            if (ready.isNotEmpty()) preview(ready)
         }
 
         // AllEvents: origin city AND nearby towns within the radius.
@@ -319,6 +328,7 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
 
         // Permanent places you can visit any day (OpenStreetMap).
         if (includePlaces) {
+            if (results.isNotEmpty()) preview(results.toList())
             val existing = results.map { it.id }.toHashSet()
             var added = 0
             for (ev in places.fetch(place.lat, place.lon, rangeKm)) {

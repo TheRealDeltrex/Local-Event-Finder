@@ -8,11 +8,12 @@ sources and to OpenStreetMap for geocoding.
 """
 from __future__ import annotations
 
+import json
 import os
 import webbrowser
 from threading import Timer
 
-from flask import Flask, jsonify, render_template, request, send_from_directory
+from flask import Flask, Response, jsonify, render_template, request, send_from_directory
 
 from eventfinder import __version__, geo, scraper
 from eventfinder.store import Store
@@ -87,22 +88,22 @@ def api_search():
     sources = settings.get("sources", [])
 
     log: list[str] = []
-    events = scraper.run_search(place, sources, range_km, store, log=log)
+    streaming = request.accept_mimetypes.best == "application/x-ndjson"
 
-    # Remember this as the home location for next time.
-    settings["home"] = {"lat": place["lat"], "lon": place["lon"], "label": place["label"]}
-    settings["range_km"] = range_km
-    store.save_settings(settings)
+    def batches():
+        for final, events in scraper.search_batches(place, sources, range_km, store, log=log, previews=streaming):
+            if final:
+                settings["home"] = {key: place[key] for key in ("lat", "lon", "label")}
+                settings["range_km"] = range_km
+                store.save_settings(settings)
+            yield dict(place=place, range_km=range_km, events=[e.as_dict() for e in events],
+                       log=log, version=__version__, final=final)
 
-    return jsonify(
-        {
-            "place": place,
-            "range_km": range_km,
-            "events": [e.as_dict() for e in events],
-            "log": log,
-            "version": __version__,
-        }
-    )
+    if streaming:
+        return Response((json.dumps(row) + "\n" for row in batches()), mimetype="application/x-ndjson")
+    result = next(batches())
+    result.pop("final")
+    return jsonify(result)
 
 
 @app.post("/api/events/<event_id>/tags")
