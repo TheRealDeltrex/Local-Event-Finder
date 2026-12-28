@@ -9,6 +9,13 @@ numbers follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.0]
+
+- Search and exclude text, filter by setting, venue access, hours and ticket budget.
+- Sort by relevance, distance, date or lowest listed admission in a chosen currency.
+- Apply these options to saved searches, alerts, favorites and the map.
+- Export personal data as a private JSON file.
+
 ## [2.1.0]
 
 - Add Eichstätt and Greding, public calendar subscriptions and recurring events.

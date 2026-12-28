@@ -98,6 +98,9 @@ internal fun deduplicate(events: List<Event>, manualIds: Set<String>): List<Even
             id = if (ev.id in manualIds && other.id !in manualIds) ev.id else other.id,
             tickets = (other.tickets + ev.tickets).distinct(),
             alternatives = (other.alternatives + ev.url).filter { it.isNotBlank() && it != other.url }.distinct(),
+            wheelchair = other.wheelchair || ev.wheelchair,
+            accessibleWc = other.accessibleWc || ev.accessibleWc,
+            setting = other.setting ?: ev.setting,
             postponed = other.postponed || ev.postponed,
             end = other.end.ifEmpty { ev.end },
         )

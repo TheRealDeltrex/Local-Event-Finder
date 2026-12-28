@@ -69,6 +69,9 @@ def deduplicate(events, parse_start, manual):
         if event.url and event.url != match.url and event.url not in match.alternatives:
             match.alternatives.append(event.url)
         match.tickets.extend(t for t in event.tickets if t not in match.tickets)
+        match.wheelchair |= event.wheelchair
+        match.accessible_wc |= event.accessible_wc
+        match.setting = match.setting or event.setting
         match.postponed |= event.postponed
         match.end = match.end or event.end
     return output

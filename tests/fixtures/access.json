@@ -1,0 +1,12 @@
+{
+  "@type": "Event",
+  "name": "Quartet",
+  "location": {
+    "name": "Auditorium",
+    "amenityFeature": [
+      {"name":"Wheelchair accessible","value":true},
+      {"name":"Accessible toilets","value":false},
+      {"name":"Indoor","value":"yes"}
+    ]
+  }
+}

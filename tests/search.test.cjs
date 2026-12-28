@@ -329,3 +329,85 @@ test("recent areas are capped, selectable offline and cleared together", () => {
     assert.equal(w.localStorage.getItem("lef_other_areas"),null);
   } finally { w.close(); }
 });
+
+test("venue features and opening times never infer unknown accessibility or hours", () => {
+  const w = load(true);
+  try {
+    const [row] = w.extractEvents('<script type="application/ld+json">'+read("tests/fixtures/access.json")+'</script>', "Test");
+    assert.ok(row.wheelchair);
+    assert.equal(row.accessible_wc,false);
+    assert.equal(row.setting,"indoor");
+    const at = (hours,date) => w.openAt(hours,new w.Date("2024-01-"+date));
+    assert.ok(at("Mo-Fr 09:00-17:00","05T09:00"));
+    assert.ok(!at("Mo-Fr 09:00-17:00","05T17:00"));
+    assert.ok(at("Fr 22:00-02:00","06T01:00"));
+    assert.ok(!at("Fr 22:00-02:00","06T02:00"));
+    assert.ok(!at("Mo-Su 09:00-17:00; PH off","05T10:00"));
+  } finally { w.close(); }
+});
+
+for (const browser of [true,false]) {
+  test((browser?"Pages":"Flask")+" advanced filters, ordering and saved search replay", async () => {
+    const w = load(browser);
+    try {
+      const get = id => w.document.getElementById(id);
+      const place = {label:"Town",lat:52,lon:9};
+      const base = {tags:[],distance_km:2,type:"music",title:"Concert",id:"a",venue:"Jazz bar"};
+      const rows = [
+        {...base,tickets:[{currency:"EUR",low:5}]},
+        {...base,id:"b",title:"Open-air jazz",venue:"Park",tickets:[{currency:"EUR",low:10}]},
+        {...base,id:"c",title:"Hall",permanent:true,wheelchair:true,hours:"Fr 10:00-16:00"},
+        {...base,id:"d",title:"Pool",permanent:true,hours:"24/7"}
+      ];
+      w.runSearch = () => rows;
+      w.fetch = async () => ({ok:true,json:()=>({events:rows,place,range_km:40})});
+      await w.search(browser ? () => place : place);
+      const set = (key,v) => {
+        const input = get("adv-"+key);
+        if (input.type==="checkbox") input.checked = v; else input.value = v;
+        input.dispatchEvent(new w.Event("input",{bubbles:true}));
+      };
+      const shown = () => get("results").textContent;
+      set("query","JAZZ");
+      set("order","relevance");
+      assert.ok(shown().indexOf("Open-air") < shown().indexOf("Concert"));
+      set("order","price");
+      assert.ok(shown().indexOf("Open-air") > shown().indexOf("Concert"));
+      set("maxprice","7");
+      assert.doesNotMatch(shown(),/Open-air/);
+      set("currency","USD");
+      assert.doesNotMatch(shown(),/Concert/);
+      set("maxprice","");
+      set("exclude","rock, bar");
+      set("setting","outdoor");
+      assert.match(shown(),/Open-air/);
+      assert.doesNotMatch(shown(),/Concert/);
+      get("save-search").click();
+      get("reset-advanced").click();
+      get("places-tab").click();
+      set("visit","2024-01-05");
+      set("wheelchair",true);
+      assert.match(shown(),/Hall/);
+      assert.doesNotMatch(shown(),/Pool/);
+      set("visit","2024-01-06");
+      assert.doesNotMatch(shown(),/Hall/);
+      get("rules").querySelector("button").click();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(get("adv-query").value,"JAZZ");
+      assert.equal(get("adv-wheelchair").checked,false);
+      assert.match(shown(),/Open-air/);
+    } finally { w.close(); }
+  });
+}
+
+test("personal export excludes feed URLs and search cache", async () => {
+  const w = load(true);
+  try {
+    w.localStorage.setItem("lef_calendars", '["https://example.org/private"]');
+    w.localStorage.setItem("lef_recent_v1", '{"label":"cached area"}');
+    w.localStorage.setItem("lef_favorites_v1", '[{"title":"Jazz"}]');
+    const exportData = await w.personalData(false);
+    assert.equal(exportData.favorites[0].title,"Jazz");
+    assert.doesNotMatch(JSON.stringify(exportData), /private|cached area/);
+  } finally { w.close(); }
+});

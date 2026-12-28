@@ -52,6 +52,11 @@ def map_asset(filename):
     return send_from_directory("docs/map", filename)
 
 
+@app.get("/filters.js")
+def filters_script():
+    return send_from_directory("docs", "filters.js")
+
+
 @app.get("/subscriptions.js")
 def subscriptions_script():
     return send_from_directory("docs", "subscriptions.js")
@@ -147,6 +152,12 @@ def api_set_tags(event_id: str):
         remove.add(tag)       # user turned off a tag the guess added
     entry = store.set_manual_tags(event_id, sorted(add), sorted(remove))
     return jsonify({"ok": True, "override": entry})
+
+
+@app.get("/api/backup")
+def backup():
+    settings = store.load_settings()
+    return jsonify(tags=store.load_manual_tags(), rangeKm=settings.get("range_km"))
 
 
 @app.get("/api/settings")

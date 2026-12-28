@@ -41,9 +41,10 @@ data class SavedSearch(
     val span: Int,
     val alerts: Boolean = false,
     val seen: List<String> = emptyList(),
+    val filters: Filters? = null,
 ) {
     fun applyTo(state: UiState) = state.copy(
-        rangeKm = km, hiddenTypes = hidden, onlyKids = kids, showPermanent = permanent,
+        filters = filters ?: Filters(), rangeKm = km, hiddenTypes = hidden, onlyKids = kids, showPermanent = permanent,
         admission = price, dayMin = from, dayMax = to, viewWindowDays = span, savedOnly = false,
     )
 
@@ -57,6 +58,7 @@ data class SavedSearch(
 }
 
 data class UiState(
+    val filters: Filters = Filters(),
     val feeds: List<String> = emptyList(),
     val rules: List<SavedSearch> = emptyList(),
     val personalized: Boolean = false,
@@ -87,7 +89,7 @@ data class UiState(
     /** Events after live type + kid friendly + distance + date + events/places filtering. */
     val visible: List<Event>
         get() {
-            if (savedOnly) return favorites.filter { it.permanent == showPermanent }
+            if (savedOnly) return filters.refine(favorites.filter { it.permanent == showPermanent })
             val rows = events.filter { ev ->
                 val within = (ev.distanceKm ?: Double.MAX_VALUE) <= rangeKm
                 val typeOk = ev.type !in hiddenTypes
@@ -95,9 +97,9 @@ data class UiState(
                 val kindOk = ev.permanent == showPermanent
                 within && typeOk && kidsOk && kindOk && ev.matchesPrice(admission) && ev.matchesDates(dayMin, dayMax)
             }
-            if (!personalized) return rows
+            if (!personalized) return filters.refine(rows)
             val counts = favorites.filter { it.type != Tagging.TYPE_UNKNOWN }.groupingBy { it.type }.eachCount()
-            return rows.sortedByDescending { counts[it.type] ?: 0 }
+            return filters.refine(rows.sortedByDescending { counts[it.type] ?: 0 })
         }
 }
 
@@ -122,6 +124,16 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
     private fun persist(events: List<Event>) {
         prefs.edit().putString("saved", gson.toJson(events)).apply()
     }
+
+    fun personalData(language: String): String {
+        val s = _state.value
+        return gson.toJson(mapOf("format" to 1, "client" to "android", "language" to language,
+            "favorites" to s.favorites, "searches" to s.rules, "tags" to overrides,
+            "rangeKm" to s.rangeKm, "hiddenTypes" to s.hiddenTypes, "filters" to s.filters,
+            "personalized" to s.personalized, "autoRefresh" to s.autoRefresh))
+    }
+
+    fun setFilters(filters: Filters) = _state.update { it.copy(filters = filters) }
 
     fun setFeeds(urls: List<String>) {
         prefs.edit().putStringSet("feeds", urls.toSet()).apply()
@@ -164,7 +176,7 @@ class EventsViewModel(app: Application) : AndroidViewModel(app) {
             last.place != s.origin || s.events.isEmpty()) return false
         val rule = SavedSearch(java.util.UUID.randomUUID().toString(), name.ifBlank { shorten(last.place.label) },
             last.place, s.rangeKm, s.hiddenTypes, s.onlyKids, s.showPermanent, s.admission,
-            s.dayMin, s.dayMax, s.viewWindowDays)
+            s.dayMin, s.dayMax, s.viewWindowDays, filters = s.filters)
         saveRules(s.rules + rule.check(last).first)
         return true
     }

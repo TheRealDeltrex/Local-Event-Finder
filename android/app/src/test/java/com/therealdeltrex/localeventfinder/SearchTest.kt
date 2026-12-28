@@ -11,6 +11,38 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SearchTest {
+    @Test fun explicitAmenities() {
+        val raw = checkNotNull(javaClass.getResourceAsStream("/access.json")).bufferedReader().use { it.readText() }
+        val html = """<script type="application/ld+json">$raw</script>"""
+        val client = OkHttpClient()
+        val row = Scraper(client, Geo(client)).extractEvents(html, "Test").single()
+        assertTrue(row.wheelchair)
+        assertFalse(row.accessibleWc)
+        assertEquals("indoor", row.setting)
+    }
+
+    @Test fun scheduleAndFilters() {
+        val friday = java.time.LocalDate.parse("2024-01-05")
+        assertTrue(openAt("Mo-Fr 09:00-17:00", friday, 540))
+        assertFalse(openAt("Mo-Fr 09:00-17:00", friday, 1020))
+        assertTrue(openAt("Fr 22:00-02:00", friday.plusDays(1), 60))
+        assertFalse(openAt("Fr 22:00-02:00", friday.plusDays(1), 120))
+        assertFalse(openAt("Mo-Su 09:00-17:00; PH off", friday))
+        val park = event.copy(title = "Park", permanent = true, hours = "Fr 10:00-16:00",
+            wheelchair = true, accessibleWc = true, setting = "outdoor")
+        val options = Filters(wheelchair=true, toilets=true, visit=friday.toString(), setting="outdoor")
+        assertEquals(listOf(park), options.refine(listOf(park, park.copy(wheelchair=false), park.copy(hours=""))))
+        val jazz = event.copy(title = "Open-air jazz", tickets = listOf(Ticket(10.0, currency="EUR")))
+        val bar = event.copy(venue = "Jazz bar", tickets = listOf(Ticket(5.0, currency="EUR")))
+        val rows = listOf(bar, jazz)
+        val f = Filters(query="JAZZ", order="relevance")
+        assertEquals(listOf(jazz,bar), f.refine(rows))
+        assertEquals(listOf(bar), f.copy(maxPrice="7").refine(rows))
+        assertEquals(listOf(jazz), f.copy(exclude="rock, bar", setting="outdoor").refine(rows))
+        assertTrue(f.copy(maxPrice="12", currency="USD").refine(rows).isEmpty())
+        assertEquals(rows, Filters(order="price").refine(rows.reversed()))
+    }
+
     @Test fun seriesAcrossDstAndMonthly() {
         val raw = checkNotNull(javaClass.getResourceAsStream("/series.ics")).bufferedReader().use { it.readText() }
         val events = cityEvents(raw, "ICS 1")

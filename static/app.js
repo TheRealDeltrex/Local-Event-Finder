@@ -326,6 +326,8 @@ const recent = recentSearch((place, km) => search({lat:place.lat,lon:place.lon},
   render();
 });
 const checkAlerts = personalSearch(recent, (place, km) => search({lat:place.lat,lon:place.lon}, km));
+setupFilters();
+setupBackup(true);
 enableDemo(place => {
   allEvents = sampleRows(place);
   plan.searched(place, allEvents);

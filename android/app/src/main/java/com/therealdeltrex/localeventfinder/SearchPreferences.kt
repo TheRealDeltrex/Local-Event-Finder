@@ -1,6 +1,7 @@
 package com.therealdeltrex.localeventfinder
 
 import android.Manifest
+import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.app.Notification
 import android.app.NotificationChannel
@@ -50,6 +51,23 @@ internal fun SearchPreferences(state: UiState, vm: EventsViewModel, setName: (St
             runCatching { sendAlert(context, tr("New matches"), state.notification) }
             vm.notified()
         }
+    }
+    val scope = rememberCoroutineScope()
+    val backup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val json = vm.personalData(tr.locale.toLanguageTag())
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    checkNotNull(context.contentResolver.openOutputStream(uri)).bufferedWriter().use { it.write(json) }
+                }
+            }.onFailure { Toast.makeText(context, tr("Export failed"), Toast.LENGTH_LONG).show() }
+        }
+    }
+    var exportOpen by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { exportOpen = !exportOpen }) { Text(tr("Export personal data")) }
+    if (exportOpen) {
+        Text(tr("Includes favorites, saved locations and preferences. Keep this file private."))
+        TextButton(onClick = { backup.launch("LocalEventFinder.json") }) { Text(tr("Download JSON")) }
     }
     var calendarsOpen by rememberSaveable { mutableStateOf(false) }
     var url by remember { mutableStateOf("") }
