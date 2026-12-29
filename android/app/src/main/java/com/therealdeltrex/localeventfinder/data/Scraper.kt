@@ -224,6 +224,7 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
                 if (!seen.add(eid)) continue
                 val description = text(node.opt("description"))
                 val ldTypes = ldTypesOf(node)
+                val features = venueFeatures(node)
                 events.add(
                     Event(
                         id = eid,
@@ -237,6 +238,9 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
                         image = text(node.opt("image")),
                         venue = text(node.opt("location")),
                         tickets = ticketOffers(node),
+                        wheelchair = features.any { it in listOf("wheelchair accessible","wheelchair access","rollstuhlgerecht") },
+                        accessibleWc = features.any { it in listOf("accessible toilets","wheelchair accessible toilet","behinderten-wc") },
+                        setting = when { "indoor" in features -> "indoor"; "outdoor" in features -> "outdoor"; else -> null },
                         address = loc.address,
                         locality = loc.locality,
                         lat = loc.lat,
@@ -248,6 +252,16 @@ class Scraper(private val client: OkHttpClient, private val geo: Geo) {
             }
         }
         return events
+    }
+
+    private fun venueFeatures(node: JSONObject): Set<String> {
+        val raw = node.optJSONObject("location")?.opt("amenityFeature") ?: return emptySet()
+        val features = if (raw is JSONArray) raw else JSONArray().put(raw)
+        return (0 until features.length()).mapNotNull { i ->
+            val item = features.optJSONObject(i) ?: return@mapNotNull null
+            if (item.optString("value").lowercase() in listOf("true","yes","1"))
+                item.optString("name").lowercase().trim() else null
+        }.toSet()
     }
 
     // ---- full run --------------------------------------------------------

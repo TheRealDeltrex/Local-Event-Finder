@@ -46,6 +46,8 @@ function setupResults(render, repeatSearch) {
     });
     panel.setAttribute("aria-labelledby", tabs[index].id);
     document.querySelector("#date-controls").hidden = permanent;
+    document.getElementById("place-options").hidden = !permanent;
+    document.getElementById("event-options").hidden = permanent;
     render();
   }
 
@@ -211,8 +213,9 @@ function planner(render, searchHere) {
     results(filtered, tabs) {
       const ranked = byId("for-you").checked && !saved.checked;
       byId("rank-note").hidden = !ranked || favorites.size > 0;
-      const rows = saved.checked ? [...favorites.values()].filter(tabs.accepts)
+      const candidates = saved.checked ? [...favorites.values()].filter(tabs.accepts)
         : ranked ? favoriteOrder(filtered, favorites.values()) : filtered;
+      const rows = refine(candidates,readFilters());
       byId("saved-count").textContent = favorites.size;
       byId("saved-note").hidden = !saved.checked;
       byId("map-panel").hidden = !mapToggle.checked;
@@ -227,6 +230,12 @@ function planner(render, searchHere) {
       return rows;
     },
     actions(container, ev) {
+      const access = [ev.wheelchair && tr("Wheelchair accessible"),ev.accessible_wc && tr("Accessible toilets")].filter(Boolean);
+      if (access.length) {
+        const label = document.createElement("small");
+        label.textContent = access.join(" · ");
+        container.append(label);
+      }
       if (!saved.checked && byId("for-you").checked && ev.type !== "unknown" &&
           !favorites.has(ev.id) && [...favorites.values()].some(f => f.type === ev.type)) {
         const reason = document.createElement("div");

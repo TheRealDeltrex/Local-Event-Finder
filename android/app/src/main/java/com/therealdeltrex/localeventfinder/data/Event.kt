@@ -24,6 +24,9 @@ data class Event(
     var direction: String = "",       // 16-point compass bearing from the search origin
     val permanent: Boolean = false,   // a place you can visit any day
     val category: String = "",        // e.g. "Museum", "Park"
+    val wheelchair: Boolean = false,
+    val accessibleWc: Boolean = false,
+    val setting: String? = null,
     val hours: String = "",           // opening hours (OSM opening_hours, permanent places)
     val type: String = Tagging.TYPE_UNKNOWN,  // primary type: music, park, … (see Tagging.TYPES)
     val autoTags: Set<String> = emptySet(),  // secondary tags, e.g. "kids"

@@ -98,6 +98,14 @@ def _location_fields(node: dict) -> tuple[str, str, Optional[float], Optional[fl
     return html.unescape(address), html.unescape(locality), lat, lon
 
 
+def venue_features(node):
+    location = node.get("location")
+    data = location.get("amenityFeature") if isinstance(location, dict) else None
+    return {str(item.get("name", "")).lower().strip()
+            for item in (data if isinstance(data, list) else [data])
+            if isinstance(item, dict) and str(item.get("value")).lower() in ("true", "yes", "1")}
+
+
 def extract_events(html: str, source_name: str) -> list[Event]:
     soup = BeautifulSoup(html, "lxml")
     events: list[Event] = []
@@ -128,6 +136,7 @@ def extract_events(html: str, source_name: str) -> list[Event]:
                 continue
             seen.add(eid)
             description = _text(node.get("description"))
+            features = venue_features(node)
             ld = node.get("@type", "")
             ld_types = [str(x) for x in (ld if isinstance(ld, list) else [ld])]
             events.append(
@@ -144,6 +153,9 @@ def extract_events(html: str, source_name: str) -> list[Event]:
                     address=address,
                     venue=_text(node.get("location")),
                     tickets=listings.tickets(node),
+                    wheelchair=bool(features & {"wheelchair accessible", "wheelchair access", "rollstuhlgerecht"}),
+                    accessible_wc=bool(features & {"accessible toilets", "wheelchair accessible toilet", "behinderten-wc"}),
+                    setting="indoor" if "indoor" in features else "outdoor" if "outdoor" in features else "",
                     locality=locality,
                     lat=lat,
                     lon=lon,

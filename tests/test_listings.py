@@ -8,6 +8,22 @@ from eventfinder.store import DEFAULT_SOURCES, Store
 
 
 class ListingTests(unittest.TestCase):
+    def test_explicit_accessibility(self):
+        from eventfinder.places import fetch_places
+        raw = Path("tests/fixtures/access.json").read_text()
+        event, = scraper.extract_events('<script type="application/ld+json">'+raw+'</script>', 'Test')
+        self.assertTrue(event.wheelchair)
+        self.assertFalse(event.accessible_wc)
+        self.assertEqual(event.setting, "indoor")
+        tags = dict(name="Museum", tourism="museum", wheelchair="limited", indoor="yes")
+        tags["toilets:wheelchair"] = "yes"
+        with patch("eventfinder.places.run_overpass", return_value=[dict(tags=tags, lat=52, lon=9)]):
+            place, = fetch_places(52, 9, 10)
+            self.assertFalse(place.wheelchair)
+            self.assertTrue(place.accessible_wc)
+            self.assertEqual(place.setting, "indoor")
+
+
     def setUp(self):
         raw = Path(__file__).with_name("fixtures").joinpath("listings.json").read_text(encoding="utf8")
         self.page = '<script type="application/ld+json">' + raw + '</script>'

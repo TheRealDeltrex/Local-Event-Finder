@@ -183,6 +183,7 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit, switch: () -> Unit
             Tab(selected = state.showPermanent, onClick = { vm.setShowPermanent(true) },
                 text = { Text(tr("Permanent places") + " ($places)") })
         }
+        AdvancedFilters(state.filters, state.showPermanent, vm::setFilters)
         if (!state.showPermanent) {
             Text(tr("Admission"), style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -304,13 +305,20 @@ fun AppScreen(vm: EventsViewModel, onUseLocation: () -> Unit, switch: () -> Unit
         }
         SearchPreferences(state, vm) { locName = it }
         // ---- results ----
-        val visible = state.visible
+        var minute by remember { mutableStateOf(0L) }
+        LaunchedEffect(state.filters.openNow) {
+            while (state.filters.openNow) {
+                kotlinx.coroutines.delay(60000)
+                minute++
+            }
+        }
+        val visible = remember(state, minute) { state.visible }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = state.savedOnly, onClick = { vm.showSaved(!state.savedOnly) },
                 label = { Text(tr("★ Favorites (") + "${state.favorites.size})") })
             FilterChip(selected = showMap, onClick = { showMap = !showMap }, label = { Text(tr("Map")) })
         }
-        if (state.savedOnly) Text(tr("Saved listings for this tab, across searches. Filters are paused. Distances are from the original search."),
+        if (state.savedOnly) Text(tr("Saved listings for this tab, across searches. Search text and advanced filters apply. Distances are from the original search."),
             style = MaterialTheme.typography.bodySmall)
         if (showMap) ResultMap(state, visible, vm::searchByCoords)
         if ((state.savedOnly || state.events.isNotEmpty()) && visible.isEmpty()) {
@@ -367,12 +375,16 @@ private fun EventCard(ev: Event, saved: Boolean, save: () -> Unit, export: (Stri
                 },
             )
             Spacer(Modifier.height(4.dp))
-            Row {
+            if (ev.source != "Sample") Row {
                 TextButton(onClick = save) { Text(if (saved) tr("★ Saved") else tr("☆ Save")) }
                 remember(ev) { ev.calendarFile() }?.let { file ->
                     TextButton(onClick = { export(file) }) { Text(tr("Add to calendar")) }
                 }
             }
+            val access = listOfNotNull(
+                if (ev.wheelchair) tr("Wheelchair accessible") else null,
+                if (ev.accessibleWc) tr("Accessible toilets") else null)
+            if (access.isNotEmpty()) Text(access.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             val small = MaterialTheme.typography.bodySmall
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -3,7 +3,7 @@ function savedMatches(rule, events) {
   return events.filter(e => e.source !== "Sample" && Boolean(e.permanent) === rule.places &&
     e.distance_km <= rule.km && !rule.hidden.includes(e.type || "unknown") &&
     (!rule.kids || e.tags?.includes("kids")) && matchesPrice(e,rule.price) &&
-    matchesDates(e,rule.lo,rule.hi));
+    matchesDates(e,rule.lo,rule.hi) && advancedMatch(e,rule.filters));
 }
 
 function matchingArea(rule, snapshot) {
@@ -50,6 +50,7 @@ function personalSearch(recent, repeat) {
     get("loc-name").value = rule.place.city || rule.place.label.split(",")[0];
     get("range").value = get("range-val").textContent = rule.km;
     get("range").dispatchEvent(new Event("input"));
+    applyFilters(rule.filters);
     get("only-kids").checked = rule.kids;
     get("price-filter").value = rule.price;
     get("saved-only").checked = false;
@@ -103,7 +104,7 @@ function personalSearch(recent, repeat) {
     const rule = {
       name: get("search-name").value.trim() || snapshot.place.label.split(",")[0] + " · " +
         tr(places ? "Permanent places" : "Scheduled events"),
-      place: snapshot.place, km, places, price:get("price-filter").value, kids:get("only-kids").checked,
+      place: snapshot.place, km, places, filters:readFilters(), price:get("price-filter").value, kids:get("only-kids").checked,
       lo:Number(get("day-min").value), hi:Number(get("day-max").value), extended:get("extend-year").checked,
       hidden:[...document.querySelectorAll(".type-filter:not(:checked)")].map(c => c.value), alert:false
     };

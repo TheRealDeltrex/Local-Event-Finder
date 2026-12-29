@@ -315,6 +315,9 @@ function deduplicate(events) {
     match.tickets ??= [];
     for (const t of ev.tickets || [])
       if (!match.tickets.some(other => JSON.stringify(other) === JSON.stringify(t))) match.tickets.push(t);
+    match.wheelchair ||= ev.wheelchair;
+    match.accessible_wc ||= ev.accessible_wc;
+    match.setting ||= ev.setting;
     match.postponed ||= ev.postponed;
     match.end ||= ev.end;
   }
@@ -333,12 +336,18 @@ function extractEvents(html, sourceName) {
       if (status === "EventCancelled") continue;
       const title = txt(node.name); if (!title) continue;
       const lf = locFields(node);
+      const features = [].concat(node.location?.amenityFeature || [])
+        .filter(x => ["true","yes","1"].includes(String(x?.value).toLowerCase()))
+        .map(x => String(x.name).toLowerCase().trim());
       const url = txt(node.url), start = txt(node.startDate), id = eid(url || lf.address, title, start);
       if (seen.has(id)) continue; seen.add(id);
       const description = txt(node.description);
       const ldTypes = [].concat(node["@type"] || []).map(String);
       out.push({ id, title, url, source: sourceName, description, start,
         venue: txt(node.location), tickets: ticketOffers(node),
+        wheelchair: features.some(s => ["wheelchair accessible","wheelchair access","rollstuhlgerecht"].includes(s)),
+        accessible_wc: features.some(s => ["accessible toilets","wheelchair accessible toilet","behinderten-wc"].includes(s)),
+        setting: features.includes("indoor") ? "indoor" : features.includes("outdoor") ? "outdoor" : "",
         postponed: status === "EventPostponed", end: txt(node.endDate), image: txt(node.image), address: lf.address, locality: lf.locality,
         lat: lf.lat, lon: lf.lon, type: eventType(title, description, ldTypes, sourceName),
         autoTags: autoTags(title, description, ldTypes), tags: [] });
@@ -527,7 +536,9 @@ async function fetchPlaces(lat, lon, rangeKm) {
     if (seen.has(key)) continue; seen.add(key);
     const url = tags.website || tags["contact:website"] || `https://www.openstreetmap.org/${el.type}/${el.id}`;
     out.push({ id: "poi-" + el.type + "-" + el.id, title: name, url, source: "OpenStreetMap",
-      description: cat[0], permanent: true, category: cat[0], start: "", hours: tags.opening_hours || "",
+      description: cat[0], permanent: true, category: cat[0], start: "",
+      wheelchair:tags.wheelchair === "yes", accessible_wc:tags["toilets:wheelchair"] === "yes",
+      setting:tags.indoor === "yes" ? "indoor" : tags.indoor === "no" ? "outdoor" : "", hours: tags.opening_hours || "",
       locality: tags["addr:city"] || "", lat: +plat, lon: +plon, type: cat[1], autoTags: cat[2] ? ["kids"] : [], tags: [] });
   }
   // nearest first, then cap — so a close area is never truncated away
@@ -959,6 +970,8 @@ const recent = recentSearch((place, km) => search(() => place, km), (place, km, 
   render();
 });
 const checkAlerts = personalSearch(recent, (place, km) => search(() => place, km));
+setupFilters();
+setupBackup(false);
 enableDemo(place => {
   allEvents = sampleRows(place);
   plan.searched(place, allEvents);

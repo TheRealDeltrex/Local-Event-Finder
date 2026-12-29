@@ -42,6 +42,30 @@ Licensed GPL-3.0; what changed in each release is in the [changelog](CHANGELOG.m
 No accounts or API keys are needed. Tags stay on your device. Location searches
 contact mapping services and event sites. The browser version also uses a public proxy.
 
+## Finding a match
+
+**Search results** matches all entered words across the title, venue, address,
+description, type, tags and source. **More filters** can exclude comma-separated
+phrases. The existing type controls exclude whole categories. The new filters
+also apply to favorites, the map and saved searches. Relevance prioritizes the
+full phrase in the title, then individual title and venue matches. Explicit
+sorting takes precedence over favorite categories. Ties keep their previous order.
+
+- **Maximum ticket price** and price sorting compare the lowest advertised offer
+  in the selected currency (EUR by default). Free offers count in any currency.
+  Unknown or unrelated prices sort last and do not pass a budget filter.
+- **Indoor** and **Outdoor** use venue metadata or explicit wording in listings.
+  Wheelchair access and accessible toilets require affirmative OpenStreetMap or
+  structured venue data. Missing or limited access does not qualify.
+- **Open now** uses device time. **Open on date** checks for any opening that
+  day. Both handle 24/7, simple weekday schedules, split hours and overnight
+  periods. Complex expressions such as holiday exceptions are excluded. Check
+  with the venue before travelling.
+- **Export personal data** downloads a client-specific JSON snapshot of favorites,
+  saved searches, filters, manual tags and preferences. It includes saved locations.
+  Calendar subscription URLs and recent result caches are omitted. Automatic
+  restore and cross-client import are not included.
+
 ## Personalization
 
 After a search, open **Saved searches** to name and save the current area, tab
